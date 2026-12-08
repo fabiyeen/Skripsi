@@ -1,0 +1,146 @@
+# Run the system and the tests on your own computer
+
+Step by step, for Windows, macOS or Linux. Commands are given for each system where
+they differ. Plan for about 30 minutes the first time, mostly installing.
+
+## 1. Install (once)
+
+| Program | Why | Get it |
+|---|---|---|
+| Git | download the code | https://git-scm.com/downloads |
+| Docker Desktop | runs the PostgreSQL database | https://www.docker.com/products/docker-desktop/ |
+| Python 3.12 or 3.13 | runs the backend, tests and benchmark | https://www.python.org/downloads/ (Windows: tick **"Add python.exe to PATH"** in the installer) |
+| Node.js 20 or newer | only for the web pages (step 5) | https://nodejs.org/ (LTS) |
+
+After installing Docker Desktop, open it once and wait until it says it is running.
+Then check in a terminal (Windows: **PowerShell**, macOS: **Terminal**):
+
+```bash
+git --version
+docker --version
+python --version      # macOS/Linux: if this fails, use python3 everywhere below
+```
+
+## 2. Download the code (once)
+
+```bash
+git clone https://github.com/fabiyeen/Skripsi.git
+cd Skripsi
+```
+
+Later, to get the newest version: `git pull` inside the `Skripsi` folder.
+
+## 3. Start the database
+
+From the `Skripsi` folder (Docker Desktop must be running):
+
+```bash
+docker compose up -d
+```
+
+This starts PostgreSQL 16 on port 5432 (user `postgres`, password `postgres`).
+If it says the port is in use, another PostgreSQL is already installed on your
+computer: stop it, or uninstall it.
+
+Create the two extra databases for the tests and the benchmark (once):
+
+```bash
+docker compose exec db createdb -U postgres tiket_test
+docker compose exec db createdb -U postgres tiket_bench
+```
+
+"already exists" is fine. To stop the database later: `docker compose stop`.
+
+## 4. Set up the backend (once)
+
+```bash
+cd backend
+python -m venv .venv
+```
+
+Activate the virtual environment. **Do this every time you open a new terminal:**
+
+- Windows (PowerShell): `.venv\Scripts\Activate.ps1`
+  (if it says scripts are disabled, run once:
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then try again)
+- macOS / Linux: `source .venv/bin/activate`
+
+Your prompt now starts with `(.venv)`. Install the packages:
+
+```bash
+pip install -r requirements.txt -r bench/requirements.txt
+```
+
+## 5. Run the app and click through it (optional)
+
+Terminal 1, in `backend/` with `(.venv)` active:
+
+```bash
+copy .env.example .env        # macOS/Linux: cp .env.example .env
+python -m app.seed
+uvicorn app.main:app --reload
+```
+
+Terminal 2, from the `Skripsi` folder:
+
+```bash
+cd frontend
+copy .env.example .env.local  # macOS/Linux: cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Pick seats, then press "pay" on the mock payment page.
+The e-ticket is saved as an `.eml` file in `backend/outbox/` (open it with any mail
+app). Admin dashboard: http://localhost:3000/admin, login `admin@example.com` /
+`admin123`. Stop either terminal with Ctrl+C.
+
+## 6. Run the automated tests (about 10 seconds)
+
+In `backend/`, `(.venv)` active, database running:
+
+```bash
+pytest
+```
+
+Expected last line: `24 passed`. They cover the whole booking flow, 30 buyers racing
+for one seat, hold expiry, late and failed payments, webhook signature and
+duplicates, the admin dashboard and the metric calculations.
+
+## 7. Run the Bab IV benchmark (about 10-20 minutes)
+
+In `backend/`, `(.venv)` active, database running. Stop the app from step 5 first
+(Ctrl+C) so it doesn't compete for the computer. Close heavy programs too.
+
+```bash
+python -m bench.run_bench --out bench/results/my-run
+python -m bench.make_report bench/results/my-run
+```
+
+The first command prints one line per scenario while it runs. The second makes the
+tables and charts. Results land in `backend/bench/results/my-run/`:
+
+- `report/tabel.md`: all tables in Indonesian, plus your computer's specs
+- `report/*.png`: the charts (Gambar), `report/*.csv`: the tables for Word/Excel
+- `processing.json`, `race.json`, ...: raw data per order
+
+Quick check that everything works (about 1 minute): `python -m bench.run_bench --quick --out bench/results/smoke`
+
+Your numbers will differ from the ones in the thesis draft because your computer is
+different. That is expected. Use **one** run for the thesis, and state the computer it
+ran on. `tabel.md` lists the specs at the top. The method and its limits are in
+[backend/bench/README.md](../backend/bench/README.md).
+
+## Problems
+
+| Message | Fix |
+|---|---|
+| `connection refused` / `could not connect to server` | Docker Desktop not running, or `docker compose up -d` not done |
+| `database "tiket_test" does not exist` (or `tiket_bench`) | run the two `createdb` commands in step 3 |
+| `python` not found (Windows) | reinstall Python with "Add python.exe to PATH" ticked, or use `py` instead of `python` |
+| `No module named ...` | the virtual environment isn't active: activate it (step 4) |
+| `address already in use` on port 8001 (benchmark) | a previous run is still alive: close that terminal, or set another port, e.g. `$env:BENCH_PORT=8011` (PowerShell) / `BENCH_PORT=8011` before the command (macOS/Linux) |
+
+These steps were tested on Linux. Windows and macOS use the same Python code and only
+differ in the commands shown. If something fails on Windows, WSL (Ubuntu) with the
+Linux commands is the fallback.

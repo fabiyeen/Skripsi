@@ -15,6 +15,9 @@ sequence, seat states).
 
 ## Run locally
 
+New to this? Follow the step-by-step guide for Windows, macOS and Linux:
+[docs/run-it-yourself.md](docs/run-it-yourself.md).
+
 ```bash
 # 1. database
 docker compose up -d
