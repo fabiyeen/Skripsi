@@ -19,13 +19,16 @@ def main() -> None:
             print("Data already exists, skipping seed.")
             return
         admin = db.scalar(select(AdminUser).limit(1))
-        venue = Venue(name="Gedung Teater Demo", address="Jl. Contoh No. 1")
+        venue = Venue(name="Gedung Pertunjukan Contoh", address="Jl. Contoh No. 1, Gading Serpong")
         db.add(venue)
         for row in "ABCDEFGH":
             for n in range(1, 13):
                 db.add(Seat(venue=venue, row_label=row, seat_number=n,
                             seat_class="VIP" if row in "AB" else "REGULAR"))
-        event = Event(title="Produksi Perdana: Contoh Lakon", description="Pentas demo untuk pengujian sistem.",
+        event = Event(title="Rumah di Ujung Senja",
+                      description=("Lakon contoh untuk demo sistem. Sebuah keluarga berkumpul untuk terakhir kalinya "
+                                   "di rumah tua mereka sebelum dijual, dan setiap ruangan menyimpan rahasia. "
+                                   "Ganti judul, sinopsis dan jadwal ini dengan produksi yang sebenarnya."),
                       created_by=admin.id if admin else None)
         db.add(event)
         db.flush()

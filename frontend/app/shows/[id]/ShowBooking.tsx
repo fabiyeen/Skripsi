@@ -1,25 +1,39 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Icon from "@/components/Icon";
+import Poster from "@/components/Poster";
 import SeatMap from "@/components/SeatMap";
-import { api, ApiError, dateTime, rupiah, type OrderCreated, type PublicConfig, type Seat, type ShowDetail } from "@/lib/api";
+import Stepper from "@/components/Stepper";
+import { api, ApiError, longDate, rupiah, timeOnly, type OrderCreated, type Seat, type ShowDetail } from "@/lib/api";
+import { useConfig } from "@/lib/config";
 
 export default function ShowBooking({ showId }: { showId: string }) {
+  const config = useConfig();
   const [show, setShow] = useState<ShowDetail | null>(null);
-  const [config, setConfig] = useState<PublicConfig | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [step, setStep] = useState<"seats" | "details">("seats");
   const [form, setForm] = useState({ full_name: "", email: "", phone_wa: "" });
   const [extra, setExtra] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const topRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    api<ShowDetail>(`/api/shows/${showId}`).then(setShow).catch((e) => setError(e.message));
+    api<ShowDetail>(`/api/shows/${showId}`).then((data) => {
+      setShow(data);
+      // If someone else took a seat we had selected, drop it from the selection.
+      const free = new Set(data.seats.filter((s) => s.status === "AVAILABLE").map((s) => s.id));
+      setSelected((cur) => {
+        const next = new Set([...cur].filter((id) => free.has(id)));
+        return next.size === cur.size ? cur : next;
+      });
+    }).catch((e) => setError(e.message));
   }, [showId]);
 
   useEffect(() => {
     load();
-    api<PublicConfig>("/api/config").then(setConfig);
     const t = setInterval(load, 10000); // keep availability fresh
     return () => clearInterval(t);
   }, [load]);
@@ -35,8 +49,20 @@ export default function ShowBooking({ showId }: { showId: string }) {
     setSelected(next);
   };
 
-  const chosen = show?.seats.filter((s) => selected.has(s.id)) ?? [];
+  const goTo = (s: "seats" | "details") => {
+    setStep(s);
+    setError("");
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const chosen = (show?.seats.filter((s) => selected.has(s.id)) ?? []).sort((a, b) => a.label.localeCompare(b.label, "id", { numeric: true }));
   const total = chosen.reduce((sum, s) => sum + Number(s.price), 0);
+  const byClass = chosen.reduce<Record<string, { n: number; sum: number }>>((m, s) => {
+    m[s.seat_class] ??= { n: 0, sum: 0 };
+    m[s.seat_class].n += 1;
+    m[s.seat_class].sum += Number(s.price);
+    return m;
+  }, {});
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,53 +81,133 @@ export default function ShowBooking({ showId }: { showId: string }) {
         const taken = (err.body.taken as string[] | undefined)?.join(", ");
         setError(`${err.message}${taken ? `: ${taken}` : ""}. Silakan pilih kursi lain.`);
         setSelected(new Set());
+        setStep("seats");
         load();
       } else setError((err as Error).message);
       setBusy(false);
     }
   }
 
-  if (!show) return <p className="muted">{error || "Memuat…"}</p>;
+  if (!show) {
+    return (
+      <div className="container page">
+        {error ? <div className="alert error">{error}</div> : <div className="skeleton" style={{ height: 420 }} />}
+      </div>
+    );
+  }
+
+  const summary = (
+    <aside className="card summary">
+      <div className="eyebrow">Ringkasan pesanan</div>
+      {chosen.length === 0 ? (
+        <p className="muted small" style={{ marginTop: "0.6rem" }}>Belum ada kursi dipilih. Ketuk kursi pada denah.</p>
+      ) : (
+        <>
+          <div className="seat-pills" style={{ marginTop: "0.7rem" }}>
+            {chosen.map((s) => <span key={s.id} className={`seat-pill${s.seat_class === "VIP" ? " vip" : ""}`}>{s.label}</span>)}
+          </div>
+          <div className="lines">
+            {Object.entries(byClass).map(([cls, v]) => (
+              <div className="line" key={cls}><span className="muted">{v.n} × {cls === "REGULAR" ? "Reguler" : cls}</span><span>{rupiah(v.sum)}</span></div>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="total"><span className="muted">Total</span><b>{rupiah(total)}</b></div>
+      {step === "seats" ? (
+        <button className="block" disabled={selected.size === 0} onClick={() => goTo("details")}>
+          Lanjut isi data <Icon name="arrow" />
+        </button>
+      ) : (
+        <button className="block" type="submit" form="buyer-form" disabled={busy || selected.size === 0}>
+          {busy ? "Memproses…" : "Pesan & bayar"}
+        </button>
+      )}
+      {config && (
+        <div className="notice" style={{ marginTop: "0.8rem" }}>
+          <Icon name="clock" size={15} />
+          <span>Setelah menekan &quot;Pesan &amp; bayar&quot;, kursi ditahan {config.hold_minutes} menit untuk pembayaran. Maks. {config.max_seats_per_order} kursi per pesanan.</span>
+        </div>
+      )}
+    </aside>
+  );
 
   return (
-    <>
-      <h1 style={{ marginBottom: 0 }}>{show.event_title}</h1>
-      <p className="muted">{dateTime(show.starts_at)} · {show.venue_name}</p>
-      <div className="row">
-        <div className="card" style={{ flex: "2 1 520px" }}>
-          <SeatMap seats={show.seats} selected={selected} onSeatClick={toggle} />
+    <div className="container page has-mobile-bar" ref={topRef} style={{ scrollMarginTop: 80 }}>
+      <Link href="/#jadwal" className="backlink"><Icon name="back" size={15} /> Semua jadwal</Link>
+      <div className="show-head">
+        <Poster title={show.event_title} url={show.poster_url} small />
+        <div>
+          <div className="eyebrow">Pesan tiket</div>
+          <h1>{show.event_title}</h1>
+          <div className="meta">
+            <span><Icon name="calendar" size={13} />{longDate(show.starts_at)}</span>
+            <span><Icon name="clock" size={13} />{timeOnly(show.starts_at)}</span>
+            <span><Icon name="pin" size={13} />{show.venue_name}</span>
+          </div>
         </div>
-        <form className="card" style={{ flex: "1 1 280px" }} onSubmit={submit}>
-          <h3 style={{ marginTop: 0 }}>Data pemesan</h3>
-          <p className="muted">
-            Kursi: {chosen.map((s) => s.label).join(", ") || "-"}
-            <br />
-            Total: <b>{rupiah(total)}</b>
-          </p>
-          <label>Nama lengkap
-            <input required minLength={2} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
-          </label>
-          <label>Email (e-tiket dikirim ke sini)
-            <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </label>
-          <label>Nomor WhatsApp
-            <input required={config?.buyer_phone_required} inputMode="tel" pattern="[0-9+\-\s]*" value={form.phone_wa}
-              onChange={(e) => setForm({ ...form, phone_wa: e.target.value })} />
-          </label>
-          {config?.form_extra_fields.map((f) => (
-            <label key={f.key}>{f.label}
-              <input required={f.required} value={extra[f.key] ?? ""} onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })} />
-            </label>
-          ))}
-          {error && <p className="error">{error}</p>}
-          <button type="submit" disabled={busy || selected.size === 0}>
-            {busy ? "Memproses…" : "Pesan & bayar"}
-          </button>
-          {config && (
-            <p className="muted">Kursi ditahan {config.hold_minutes} menit selama pembayaran.</p>
-          )}
-        </form>
       </div>
-    </>
+
+      <Stepper current={step === "seats" ? 0 : 1} />
+      {error && <div className="alert error" role="alert">{error}</div>}
+
+      <div className="booking">
+        {step === "seats" ? (
+          <section className="card seatmap-wrap">
+            <div className="card-title">
+              <h3>Pilih kursi</h3>
+              <span className="spacer" />
+              <span className="muted small">{show.available} kursi tersedia</span>
+            </div>
+            <SeatMap seats={show.seats} selected={selected} onSeatClick={toggle} />
+          </section>
+        ) : (
+          <form className="card" id="buyer-form" onSubmit={submit}>
+            <div className="card-title">
+              <h3>Data pemesan</h3>
+              <span className="spacer" />
+              <button type="button" className="ghost sm" onClick={() => goTo("seats")}><Icon name="back" size={14} /> Ubah kursi</button>
+            </div>
+            <label>Nama lengkap
+              <input required minLength={2} autoComplete="name" placeholder="Nama sesuai identitas" value={form.full_name}
+                onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+            </label>
+            <label>Email
+              <input required type="email" autoComplete="email" inputMode="email" placeholder="nama@email.com" value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <span className="hint">E-tiket ber-QR code dikirim ke alamat ini. Pastikan tidak salah ketik.</span>
+            </label>
+            <label>Nomor WhatsApp{config && !config.buyer_phone_required && " (opsional)"}
+              <input required={config?.buyer_phone_required} type="tel" autoComplete="tel" inputMode="tel" pattern="[0-9+\-\s]*"
+                placeholder="08xxxxxxxxxx" value={form.phone_wa} onChange={(e) => setForm({ ...form, phone_wa: e.target.value })} />
+              <span className="hint">Dipakai panitia kalau perlu menghubungi Anda soal pesanan.</span>
+            </label>
+            {config?.form_extra_fields.map((f) => (
+              <label key={f.key}>{f.label}{!f.required && " (opsional)"}
+                <input required={f.required} value={extra[f.key] ?? ""} onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })} />
+              </label>
+            ))}
+            <div className="notice">
+              <Icon name="info" size={15} />
+              <span>Dengan menekan &quot;Pesan &amp; bayar&quot;, Anda akan diarahkan ke halaman pembayaran. Pembayaran dicek otomatis, tidak perlu kirim bukti transfer.</span>
+            </div>
+          </form>
+        )}
+        {summary}
+      </div>
+
+      {/* sticky bar for phones: the summary card sits far below the seat map there */}
+      <div className="mobile-bar">
+        <div className="info">
+          <span>{chosen.length ? `${chosen.length} kursi · ${chosen.map((s) => s.label).join(", ")}` : "Belum ada kursi dipilih"}</span>
+          <b>{rupiah(total)}</b>
+        </div>
+        {step === "seats" ? (
+          <button disabled={selected.size === 0} onClick={() => goTo("details")}>Lanjut <Icon name="arrow" /></button>
+        ) : (
+          <button type="submit" form="buyer-form" disabled={busy || selected.size === 0}>{busy ? "Memproses…" : "Pesan & bayar"}</button>
+        )}
+      </div>
+    </div>
   );
 }

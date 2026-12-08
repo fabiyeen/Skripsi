@@ -20,6 +20,11 @@ def public_config(s: Settings = Depends(get_settings)):
     """Settings the frontend needs (so business rules live only in the backend)."""
     return {
         "theater_name": s.theater_name,
+        "theater_tagline": s.theater_tagline,
+        "theater_logo_url": s.theater_logo_url,
+        "contact_whatsapp": s.contact_whatsapp,
+        "contact_instagram": s.contact_instagram,
+        "contact_email": s.contact_email,
         "hold_minutes": s.hold_minutes,
         "max_seats_per_order": s.max_seats_per_order,
         "currency": s.currency,

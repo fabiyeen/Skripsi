@@ -63,34 +63,102 @@ def issue_tickets(db: Session, order: Order, settings: Settings) -> list[Ticket]
     return tickets
 
 
+GOLD = "#c9a24a"
+INK = "#0e0c0a"
+PAPER = "#f3ead6"
+SERIF = "Georgia, 'Times New Roman', serif"
+SANS = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+
+DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus",
+          "September", "Oktober", "November", "Desember"]
+
+
+def _when(dt) -> tuple[str, str]:
+    """Indonesian date and time, in the theater's local time (WIB)."""
+    from datetime import timedelta, timezone
+    local = dt.astimezone(timezone(timedelta(hours=7)))
+    return (f"{DAYS[local.weekday()]}, {local.day} {MONTHS[local.month - 1]} {local.year}",
+            local.strftime("%H.%M") + " WIB")
+
+
+def _ticket_html(i: int, t: Ticket, title: str, date: str, time: str, venue: str, name: str) -> str:
+    seat = t.order_item.show_seat.seat
+    return f"""
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+  style="background:{PAPER};border-radius:10px;margin:0 0 16px;border-collapse:separate">
+ <tr>
+  <td style="padding:20px 20px 16px;vertical-align:top;font-family:{SANS};color:{INK}">
+   <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#7a6a4a">E-tiket &middot; {escape(seat.seat_class)}</div>
+   <div style="font-family:{SERIF};font-size:22px;line-height:1.2;margin:6px 0 12px">{escape(title)}</div>
+   <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;color:{INK}">
+    <tr><td style="padding:2px 14px 2px 0;color:#7a6a4a">Tanggal</td><td><b>{date}</b></td></tr>
+    <tr><td style="padding:2px 14px 2px 0;color:#7a6a4a">Jam</td><td><b>{time}</b></td></tr>
+    <tr><td style="padding:2px 14px 2px 0;color:#7a6a4a">Tempat</td><td><b>{escape(venue)}</b></td></tr>
+    <tr><td style="padding:2px 14px 2px 0;color:#7a6a4a">Nama</td><td><b>{escape(name)}</b></td></tr>
+   </table>
+  </td>
+  <td width="140" style="padding:14px 10px;vertical-align:middle;text-align:center;border-left:2px dashed #cdbf9f;font-family:{SANS};color:{INK}">
+   <div style="font-size:11px;letter-spacing:2px;color:#7a6a4a">KURSI</div>
+   <div style="font-family:{SERIF};font-size:34px;line-height:1;margin:2px 0 8px">{escape(seat.label)}</div>
+   <img src="cid:qr{i}" width="116" height="116" alt="QR tiket {escape(seat.label)}" style="display:block;margin:0 auto;background:#fff;padding:4px">
+   <div style="font-size:10px;font-family:monospace;margin-top:6px">{escape(t.ticket_code)}</div>
+  </td>
+ </tr>
+</table>"""
+
+
 def build_email(order: Order, tickets: list[Ticket], settings: Settings) -> EmailMessage:
     show = order.show
+    tickets = sorted(tickets, key=lambda t: (t.order_item.show_seat.seat.row_label, t.order_item.show_seat.seat.seat_number))
+    title, venue, name = show.event.title, show.venue.name, order.buyer.full_name
+    date, time = _when(show.starts_at)
     msg = EmailMessage()
-    msg["Subject"] = f"E-tiket {show.event.title} - {order.order_code}"
+    msg["Subject"] = f"E-tiket {title} - {order.order_code}"
     msg["From"] = settings.email_from
     msg["To"] = order.buyer.email
-    when = show.starts_at.strftime("%d %b %Y %H:%M")
-    rows = "".join(
-        f"<li>Kursi <b>{escape(t.order_item.show_seat.seat.label)}</b> - kode {escape(t.ticket_code)}</li>"
-        for t in tickets
-    )
     msg.set_content(
-        f"Halo {order.buyer.full_name},\n\nPembayaran pesanan {order.order_code} berhasil.\n"
-        f"{show.event.title}, {when}, {show.venue.name}.\n"
-        + "\n".join(f"- {t.order_item.show_seat.seat.label}: {t.ticket_code}" for t in tickets)
-        + "\n\nTunjukkan QR code terlampir saat masuk.\n"
+        f"Halo {name},\n\nPembayaran pesanan {order.order_code} berhasil.\n"
+        f"{title}\n{date}, {time}\n{venue}\n\n"
+        + "\n".join(f"- Kursi {t.order_item.show_seat.seat.label}: {t.ticket_code}" for t in tickets)
+        + "\n\nTunjukkan QR code terlampir di pintu masuk. Satu QR berlaku untuk satu orang.\n"
+        f"\nSalam,\n{settings.theater_name}\n"
     )
-    imgs = "".join(
-        f'<p>{escape(t.order_item.show_seat.seat.label)}<br><img src="cid:qr{i}" width="180"></p>'
-        for i, t in enumerate(tickets)
-    )
-    msg.add_alternative(
-        f"<p>Halo {escape(order.buyer.full_name)},</p><p>Pembayaran pesanan <b>{order.order_code}</b> "
-        f"berhasil.</p><p><b>{escape(show.event.title)}</b><br>{when}<br>{escape(show.venue.name)}</p>"
-        f"<ul>{rows}</ul><p>Tunjukkan QR code berikut saat masuk:</p>{imgs}"
-        f"<p>Salam,<br>{escape(settings.theater_name)}</p>",
-        subtype="html",
-    )
+    contact = []
+    if settings.contact_whatsapp:
+        contact.append(f'<a href="https://wa.me/{escape(settings.contact_whatsapp)}" style="color:{GOLD}">WhatsApp</a>')
+    if settings.contact_instagram:
+        contact.append(f'<a href="https://instagram.com/{escape(settings.contact_instagram)}" '
+                       f'style="color:{GOLD}">@{escape(settings.contact_instagram)}</a>')
+    order_url = f"{settings.frontend_url}/orders/{order.order_code}"
+    tickets_html = "".join(_ticket_html(i, t, title, date, time, venue, name) for i, t in enumerate(tickets))
+    msg.add_alternative(f"""<!DOCTYPE html>
+<html lang="id"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"></head><body style="margin:0;padding:0;background:{INK}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{INK}">
+ <tr><td align="center" style="padding:24px 12px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+   <tr><td align="center" style="padding:8px 0 20px;border-bottom:1px solid #3a3020">
+    <div style="font-family:{SERIF};font-size:26px;letter-spacing:6px;color:{GOLD};text-transform:uppercase">{escape(settings.theater_name)}</div>
+    <div style="font-family:{SANS};font-size:12px;color:#9a8f7a;margin-top:4px">{escape(settings.theater_tagline)}</div>
+   </td></tr>
+   <tr><td style="padding:24px 4px 8px;font-family:{SANS};color:#efe6d2;font-size:15px;line-height:1.6">
+    <p style="margin:0 0 8px">Halo {escape(name)},</p>
+    <p style="margin:0 0 8px">Pembayaran pesanan <b style="color:{GOLD}">{order.order_code}</b> sudah kami terima.
+    Berikut e-tiket Anda. Tunjukkan QR code di pintu masuk; satu QR berlaku untuk satu orang.</p>
+   </td></tr>
+   <tr><td style="padding:8px 0">{tickets_html}</td></tr>
+   <tr><td style="padding:8px 4px 0;font-family:{SANS};color:#9a8f7a;font-size:13px;line-height:1.6">
+    <p style="margin:0 0 6px">QR code juga terlampir sebagai gambar, jadi bisa disimpan di galeri.
+    Status pesanan: <a href="{escape(order_url)}" style="color:{GOLD}">{escape(order_url)}</a></p>
+    <p style="margin:0 0 6px">Sampai jumpa di gedung pertunjukan. Harap datang 30 menit sebelum pentas dimulai.</p>
+    {"<p style='margin:0'>Pertanyaan? " + " &middot; ".join(contact) + "</p>" if contact else ""}
+   </td></tr>
+   <tr><td align="center" style="padding:24px 0 0;font-family:{SERIF};color:#6d6250;font-size:12px;letter-spacing:3px">
+    {escape(settings.theater_name).upper()}
+   </td></tr>
+  </table>
+ </td></tr>
+</table></body></html>""", subtype="html")
     html_part = msg.get_payload()[1]
     for i, t in enumerate(tickets):
         html_part.add_related(qr_png(t.qr_payload), "image", "png", cid=f"<qr{i}>")
