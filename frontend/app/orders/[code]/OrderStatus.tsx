@@ -5,8 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { CountdownRing } from "@/components/Countdown";
 import Icon from "@/components/Icon";
 import Stepper from "@/components/Stepper";
-import { api, dateTime, longDate, rupiah, timeOnly, type Order, type OrderCreated } from "@/lib/api";
+import { API_URL, api, dateTime, longDate, rupiah, timeOnly, type Order, type OrderCreated } from "@/lib/api";
 import { useConfig } from "@/lib/config";
+
+// Midtrans sandbox QRIS simulator (accounts made after 4 Nov 2024; older ones use /qris/index).
+const QRIS_SIMULATOR = "https://simulator.sandbox.midtrans.com/v2/qris/index";
 
 const STATUS: Record<string, { title: string; text: string; tone: "ok" | "warn" | "bad"; icon: string }> = {
   PENDING_PAYMENT: { title: "Menunggu pembayaran", text: "Selesaikan pembayaran sebelum waktu habis. Halaman ini akan berubah otomatis begitu pembayaran masuk.", tone: "warn", icon: "clock" },
@@ -22,16 +25,21 @@ export default function OrderStatus({ code }: { code: string }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [qrCopied, setQrCopied] = useState(false);
 
+  // check-payment returns the order like GET does, but first asks the gateway whether
+  // it was paid. That works even when the gateway's webhook cannot reach us (localhost).
   const load = useCallback(() => {
-    api<Order>(`/api/orders/${code}`).then(setOrder).catch((e) => setError(e.message));
+    api<Order>(`/api/orders/${code}/check-payment`, { method: "POST" }).then(setOrder).catch((e) => setError(e.message));
   }, [code]);
 
+  const waiting = !order || order.status === "PENDING_PAYMENT";
   useEffect(() => {
     load();
-    const t = setInterval(load, 3000); // poll until the webhook marks it paid
+    if (!waiting) return;
+    const t = setInterval(load, 3000); // poll until payment is detected
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, waiting]);
 
   async function retry() {
     setError("");
@@ -41,6 +49,13 @@ export default function OrderStatus({ code }: { code: string }) {
     } catch (e) {
       setError((e as Error).message);
     }
+  }
+
+  function copyQrUrl(url: string) {
+    navigator.clipboard?.writeText(url).then(() => {
+      setQrCopied(true);
+      setTimeout(() => setQrCopied(false), 1500);
+    });
   }
 
   function copy() {
@@ -81,10 +96,33 @@ export default function OrderStatus({ code }: { code: string }) {
           )}
           <h2 style={{ marginBottom: "0.3rem" }}>{st.title}</h2>
           <p className="muted" style={{ maxWidth: 440, margin: "0 auto" }}>{st.text}</p>
+          {pending && order.qris && (
+            <div className="qris">
+              <div className="eyebrow">Bayar dengan QRIS</div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`${API_URL}${order.qris.image_path}`} alt={`QRIS untuk pesanan ${order.order_code}`} width={240} height={240} />
+              <p className="small muted" style={{ margin: 0 }}>
+                Scan dengan aplikasi e-wallet atau m-banking apa pun. Total <b>{rupiah(order.total_amount)}</b>.
+              </p>
+              {config?.payment_sandbox && order.qris.gateway_image_url && (
+                <div className="notice" style={{ textAlign: "left" }}>
+                  <Icon name="info" size={15} />
+                  <span>
+                    Mode uji coba (sandbox), tidak ada uang sungguhan. Salin URL gambar QR, lalu tempel di{" "}
+                    <a href={QRIS_SIMULATOR} target="_blank" rel="noreferrer">QRIS Simulator Midtrans</a> dan tekan Pay.
+                    <br />
+                    <button className="secondary sm" style={{ marginTop: "0.5rem" }} onClick={() => copyQrUrl(order.qris!.gateway_image_url!)}>
+                      {qrCopied ? "Tersalin" : "Salin URL gambar QR"}
+                    </button>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
           {pending && (
             <div className="row" style={{ justifyContent: "center", marginTop: "1.2rem" }}>
-              {order.payment_url && <a className="btn" href={order.payment_url}>Lanjutkan pembayaran <Icon name="arrow" /></a>}
-              <button className="secondary" onClick={retry}><Icon name="refresh" size={15} /> Buat ulang link bayar</button>
+              {order.payment_url && !order.qris && <a className="btn" href={order.payment_url}>Lanjutkan pembayaran <Icon name="arrow" /></a>}
+              <button className="secondary" onClick={retry}><Icon name="refresh" size={15} /> {order.qris ? "Buat QR baru" : "Buat ulang link bayar"}</button>
             </div>
           )}
           {order.status === "EXPIRED" && (

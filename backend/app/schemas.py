@@ -63,6 +63,11 @@ class ShowDetail(ShowSummary):
     seats: list[SeatOut]
 
 
+class QrisOut(BaseModel):
+    image_path: str
+    gateway_image_url: str | None
+
+
 class OrderOut(BaseModel):
     order_code: str
     status: str
@@ -74,6 +79,9 @@ class OrderOut(BaseModel):
     seats: list[str]
     show: ShowSummary
     buyer_name: str
+    # QRIS only, while unpaid. image_path = our PNG of the QR; gateway_image_url =
+    # Midtrans' own picture (paste that URL into the sandbox QRIS simulator).
+    qris: QrisOut | None = None
 
 
 class AdminOrderOut(BaseModel):

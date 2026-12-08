@@ -40,3 +40,6 @@ class MockGateway:
         status = {"success": PaymentStatus.SETTLED, "failure": PaymentStatus.FAILED,
                   "expire": PaymentStatus.EXPIRED}.get(result, PaymentStatus.PENDING)
         return GatewayNotification(ref, status, Decimal(amount), payload.get("method"), payload)
+
+    def get_status(self, gateway_ref: str) -> GatewayNotification | None:
+        return None  # the mock page calls the webhook directly; nothing to poll

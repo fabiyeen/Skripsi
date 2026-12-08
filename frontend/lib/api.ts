@@ -61,6 +61,7 @@ export interface PublicConfig {
   buyer_phone_required: boolean;
   form_extra_fields: ExtraField[];
   payment_gateway: string;
+  payment_sandbox: boolean;
 }
 
 export interface OrderCreated {
@@ -81,6 +82,8 @@ export interface Order {
   seats: string[];
   show: ShowSummary;
   buyer_name: string;
+  // Set while a QRIS payment is waiting. image_path is on the backend (prefix API_URL).
+  qris: { image_path: string; gateway_image_url: string | null } | null;
 }
 
 export interface AdminOrder {
