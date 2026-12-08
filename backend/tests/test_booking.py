@@ -146,3 +146,18 @@ def test_validation(client, show):
     assert order(client, show, seats).status_code == 422  # max 6 per order
     assert order(client, show, []).status_code == 422
     assert order(client, show, seats[:1], {**BUYER, "phone_wa": ""}).status_code == 422
+
+
+def test_db_endpoints_are_not_async():
+    """Regression guard. Every route uses the blocking SQLAlchemy session, so each must
+    be a plain `def` (run in the thread pool). An `async def` webhook froze the server
+    under 50 concurrent payments in the load test (bench/README.md)."""
+    import inspect
+
+    from fastapi.routing import APIRoute
+
+    from app.main import app
+
+    async_routes = [r.path for r in app.routes
+                    if isinstance(r, APIRoute) and inspect.iscoroutinefunction(r.endpoint)]
+    assert async_routes == []

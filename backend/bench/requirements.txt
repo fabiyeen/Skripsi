@@ -1,0 +1,3 @@
+# Extra packages for the benchmark only (not needed to run the app)
+aiosmtpd>=1.4
+matplotlib>=3.8

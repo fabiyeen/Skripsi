@@ -1,0 +1,16 @@
+Pengiriman e-mail,Pembeli bersamaan,Buat pesanan P50 (ms),Buat pesanan P95 (ms),Webhook P50 (ms),Webhook P95 (ms)
+Berkas .eml (tanpa jaringan),1,64,94,14,57
+Berkas .eml (tanpa jaringan),5,344,456,123,204
+Berkas .eml (tanpa jaringan),10,663,867,255,371
+Berkas .eml (tanpa jaringan),25,1360,2168,613,1249
+Berkas .eml (tanpa jaringan),50,2394,3216,1456,2292
+SMTP lokal,1,61,95,15,55
+SMTP lokal,5,350,462,127,202
+SMTP lokal,10,678,870,268,387
+SMTP lokal,25,1379,2285,641,1327
+SMTP lokal,50,2583,3748,1660,2514
+SMTP + jeda 500 ms,1,67,100,15,55
+SMTP + jeda 500 ms,5,356,510,127,230
+SMTP + jeda 500 ms,10,720,923,260,405
+SMTP + jeda 500 ms,25,1320,2297,763,1454
+SMTP + jeda 500 ms,50,2469,3674,1747,2726

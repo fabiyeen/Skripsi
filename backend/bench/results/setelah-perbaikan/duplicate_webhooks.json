@@ -1,0 +1,11 @@
+{
+ "scenario": "duplicate_webhooks",
+ "orders": 50,
+ "copies_per_order": 5,
+ "webhook_requests": 250,
+ "http_200": 250,
+ "orders_with_exactly_one_email": 50,
+ "orders_with_more_than_one_email": 0,
+ "tickets_issued": 50,
+ "eml_files": 50
+}
