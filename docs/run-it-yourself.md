@@ -106,27 +106,38 @@ countdown, you "pay" it on Midtrans' simulator website, and within a few seconds
 page turns to "Pembayaran berhasil", the e-ticket lands in `backend/outbox/`, and the
 order shows as PAID (method `qris`) in the admin dashboard.
 
-**1. Get your sandbox key (once)**
+**1. Get your sandbox keys (once)**
 
 1. Sign up at https://dashboard.sandbox.midtrans.com (email + password, no business
    documents needed for sandbox).
 2. Make sure the switch at the top says **Sandbox**, not Production.
-3. Go to **Settings > Access Keys** and open **General credentials** (not *BI-SNAP
-   credentials*, which is a different API we don't use). You see a *Merchant ID*, a
-   *Client Key* and a *Server Key*. We only need the **Server Key** (it starts with
-   `SB-Mid-server-`). The Client Key is not used.
+3. Go to **Settings > Access Keys > General credentials** (not *BI-SNAP credentials*,
+   a different API we don't use).
+4. Press **Generate server key** and fill in:
+   - Key name: `skripsi-local` (anything works)
+   - Permissions: **Core API = Write** (makes the QRIS code and reads its status).
+     Snap Checkout = Write only if you want to try `MIDTRANS_PAYMENT=snap`. Everything
+     else: None.
+   - Capabilities (Expire, Cancel, Refund): None. The system doesn't use them.
+   - Expiry date: a custom date after your thesis defence, or No expiry. It is only
+     a test key.
+5. The key (starts with `SB-Mid-server-`) is shown **only once**. Paste it straight
+   into `backend/.env` (step 2 below) before closing the pop-up.
+6. On the same page, press the eye icon next to **Signature Secret Key** and copy that
+   too. Midtrans uses it to sign its "paid" messages, and our system checks it.
 
-The Server Key is a password. Put it only in `backend/.env`. Never paste it in a chat,
+Both keys are passwords. Put them only in `backend/.env`. Never paste them in a chat,
 a screenshot, the thesis, or GitHub. `backend/.env` is already ignored by git.
 
-**2. Put it in `backend/.env`**
+**2. Put them in `backend/.env`**
 
 Open `backend/.env` in a text editor (e.g. `notepad .env` in PowerShell inside
-`backend/`) and change these two lines:
+`backend/`) and set these three lines (add any that are missing):
 
 ```
 PAYMENT_GATEWAY=midtrans
 MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxxxxxx
+MIDTRANS_SIGNATURE_KEY=xxxxxxxxxxxxxxxx
 ```
 
 Leave `MIDTRANS_IS_PRODUCTION=false`. If your `.env` is older and has no
@@ -167,7 +178,7 @@ In `backend/`, `(.venv)` active, database running:
 pytest
 ```
 
-Expected last line: `27 passed`. They cover the whole booking flow, QRIS against a
+Expected last line: `28 passed`. They cover the whole booking flow, QRIS against a
 fake Midtrans (charge, polling, forged answers), 30 buyers racing
 for one seat, hold expiry, late and failed payments, webhook signature and
 duplicates, the admin dashboard and the metric calculations.
@@ -204,6 +215,8 @@ ran on. `tabel.md` lists the specs at the top. The method and its limits are in
 | `database "tiket_test" does not exist` (or `tiket_bench`) | run the two `createdb` commands in step 3 |
 | `MIDTRANS_SERVER_KEY is not set` | step 5b part 2: the key line in `backend/.env` is empty, or the backend was not restarted |
 | "Gagal menghubungi payment gateway: ... 401" | wrong key, or a Production key with `MIDTRANS_IS_PRODUCTION=false`. Copy the Server Key again from the **Sandbox** dashboard |
+| "Gagal menghubungi payment gateway: ... 403" | the server key has no Core API permission: generate a new one with Core API = Write |
+| Page stays on "Menunggu pembayaran" after Pay, backend log says `bad signature` | `MIDTRANS_SIGNATURE_KEY` is missing or wrong: copy the Signature Secret Key again |
 | "Gagal menghubungi payment gateway: ... 402" | QRIS/GoPay is off for your account: Midtrans sandbox dashboard, **Settings > Payment**, turn on QRIS / GoPay |
 | `python` not found (Windows) | reinstall Python with "Add python.exe to PATH" ticked, or use `py` instead of `python` |
 | `No module named ...` | the virtual environment isn't active: activate it (step 4) |

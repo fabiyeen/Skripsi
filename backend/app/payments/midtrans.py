@@ -14,6 +14,7 @@ Docs: https://docs.midtrans.com/reference/qris
       https://docs.midtrans.com/reference/get-transaction-status
       https://docs.midtrans.com/docs/https-notification-webhooks
       https://docs.midtrans.com/docs/testing-payment-on-sandbox
+      https://docs.midtrans.com/docs/access-keys  (server key permissions, signature key)
 """
 
 import hashlib
@@ -102,9 +103,8 @@ class MidtransGateway:
             signature = payload["signature_key"]
         except KeyError as e:
             raise InvalidNotification(f"missing {e}") from e
-        expected = hashlib.sha512(
-            f"{order_id}{status_code}{gross}{self.settings.midtrans_server_key}".encode()
-        ).hexdigest()
+        secret = self.settings.midtrans_signature_key or self.settings.midtrans_server_key
+        expected = hashlib.sha512(f"{order_id}{status_code}{gross}{secret}".encode()).hexdigest()
         if not hmac.compare_digest(expected, str(signature)):
             raise InvalidNotification("bad signature")
 

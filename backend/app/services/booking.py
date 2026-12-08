@@ -9,6 +9,7 @@ This is the core of the thesis solution (Bab III flowchart 03 and sequence 04):
 - expire_holds(): background sweep; HELD -> AVAILABLE when the hold runs out.
 """
 
+import logging
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -32,6 +33,8 @@ from ..models import (
 )
 from ..payments.base import GatewayNotification, PaymentGateway, PaymentRequest
 from .audit import log
+
+logger = logging.getLogger("tiket")
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -257,7 +260,8 @@ def check_payment(db: Session, settings: Settings, gateway: PaymentGateway, gate
     db.rollback()  # do not hold any lock while waiting on the network
     try:
         notif = gateway.get_status(gateway_ref)
-    except Exception:
+    except Exception as e:  # network hiccup, bad key, bad signature: try again next poll
+        logger.warning("payment status check %s failed: %s", gateway_ref, e)
         return None
     if notif is None:
         return None

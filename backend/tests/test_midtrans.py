@@ -161,3 +161,13 @@ def test_status_poll_rejects_forged_answer(midtrans, gw, monkeypatch):
     monkeypatch.setattr("app.payments.midtrans.httpx.get", forged)
     with pytest.raises(InvalidNotification):
         gw.get_status("X-1")
+
+
+def test_separate_signature_secret_key():
+    """Accounts since Oct 2026 sign with a Signature Secret Key, not the server key."""
+    g = MidtransGateway(Settings(midtrans_server_key=KEY, midtrans_signature_key="SIG", payment_gateway="midtrans"))
+    p = {"order_id": "A-1", "status_code": "200", "gross_amount": "5.00", "transaction_status": "settlement"}
+    p["signature_key"] = hashlib.sha512(b"A-12005.00SIG").hexdigest()
+    assert g.parse_notification(p).status == PaymentStatus.SETTLED
+    with pytest.raises(InvalidNotification):
+        g.parse_notification(_payload())  # signed with the server key -> rejected

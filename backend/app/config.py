@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     # "mock" = built-in fake payment page for demos/tests; "midtrans" = Midtrans.
     payment_gateway: str = "mock"
     midtrans_server_key: str = ""  # sandbox keys start with SB-Mid-server-
+    # Checks the signature_key on webhooks and status answers. Midtrans accounts made
+    # since 28 Oct 2026 have a separate "Signature Secret Key"; empty = use the server key
+    # (older accounts, where both are the same).
+    midtrans_signature_key: str = ""
     midtrans_is_production: bool = False
     # "qris" = QR code on our own order page (Core API); "snap" = Midtrans hosted page.
     midtrans_payment: str = "qris"
