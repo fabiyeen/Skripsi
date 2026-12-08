@@ -5,7 +5,7 @@ without touching code. Every value can be overridden with an environment variabl
 from decimal import Decimal
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -84,6 +84,12 @@ class Settings(BaseSettings):
     bootstrap_admin_password: str = "admin123"
 
     run_background_jobs: bool = Field(True, description="Disable in tests")
+
+    @field_validator("midtrans_server_key", "midtrans_signature_key")
+    @classmethod
+    def _strip_key(cls, v: str) -> str:
+        # Copy-paste often brings spaces or quotes along; Midtrans then answers 401.
+        return v.strip().strip('"').strip("'").strip()
 
 
 @lru_cache
