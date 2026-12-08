@@ -34,8 +34,9 @@ def main() -> None:
     ctl = Controller(Sink(a.delay_ms), hostname="127.0.0.1", port=a.port)
     ctl.start()
     print(f"smtp sink on 127.0.0.1:{a.port}, delay {a.delay_ms} ms", flush=True)
+    loop = asyncio.new_event_loop()
     try:
-        asyncio.get_event_loop().run_forever()
+        loop.run_forever()
     except KeyboardInterrupt:
         pass
     finally:
