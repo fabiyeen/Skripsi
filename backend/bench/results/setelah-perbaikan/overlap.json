@@ -1,0 +1,184 @@
+{
+ "scenario": "overlap",
+ "buyers": 50,
+ "trials": 20,
+ "block": 6,
+ "summary": {
+  "requests": 1000,
+  "total_201": 45,
+  "total_409": 955,
+  "total_other": 0,
+  "seats_double_booked": 0,
+  "winners_per_trial": {
+   "n": 20,
+   "mean": 2.25,
+   "p50": 2.0,
+   "p95": 3.0,
+   "p99": 3.0,
+   "max": 3,
+   "min": 2
+  }
+ },
+ "per_trial": [
+  {
+   "trial": 0,
+   "won": 3,
+   "rejected": 47,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 1,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 2,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 3,
+   "won": 3,
+   "rejected": 47,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 4,
+   "won": 3,
+   "rejected": 47,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 5,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 6,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 7,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 8,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 9,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 10,
+   "won": 3,
+   "rejected": 47,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 11,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 12,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 13,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 14,
+   "won": 3,
+   "rejected": 47,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 15,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 16,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 17,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 18,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  },
+  {
+   "trial": 19,
+   "won": 2,
+   "rejected": 48,
+   "other_codes": [],
+   "other": 0,
+   "max_orders_per_seat": 1
+  }
+ ]
+}

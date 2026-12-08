@@ -1,0 +1,16 @@
+Pengiriman e-mail,Pembeli bersamaan,"t0 -> tiket terbit, P50 (s)","Tiket terbit -> e-mail terkirim, P50 (s)",Total P50 (s)
+Berkas .eml (tanpa jaringan),1,0.024,0.054,0.080
+Berkas .eml (tanpa jaringan),5,0.189,0.200,0.407
+Berkas .eml (tanpa jaringan),10,0.395,0.356,0.742
+Berkas .eml (tanpa jaringan),25,1.033,0.600,1.618
+Berkas .eml (tanpa jaringan),50,1.405,0.560,1.982
+SMTP lokal,1,0.025,0.059,0.089
+SMTP lokal,5,0.198,0.235,0.434
+SMTP lokal,10,0.408,0.416,0.841
+SMTP lokal,25,1.119,0.705,1.851
+SMTP lokal,50,1.544,0.710,2.273
+SMTP + jeda 500 ms,1,0.024,0.570,0.602
+SMTP + jeda 500 ms,5,0.209,0.740,0.955
+SMTP + jeda 500 ms,10,0.406,0.958,1.378
+SMTP + jeda 500 ms,25,1.128,1.122,2.225
+SMTP + jeda 500 ms,50,1.555,1.039,2.563

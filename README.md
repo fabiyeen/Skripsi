@@ -53,6 +53,12 @@ Covers the full flow, double booking (30 concurrent buyers for one seat, exactly
 wins), hold expiry, late payments, failed payment and retry, webhook signature and
 idempotency, admin dashboard, check-in, and the metric calculations.
 
+## Performance benchmark (thesis Bab IV)
+
+`backend/bench/` load-tests metric 1 (payment confirmed to e-ticket sent) at 1-50
+concurrent buyers and re-checks double booking under up to 200 simultaneous buyers.
+Method, how to run and the 8 Dec 2026 results: [backend/bench/README.md](backend/bench/README.md).
+
 ## How the booking works
 
 1. `POST /api/orders`: one database transaction locks the chosen `show_seats` rows

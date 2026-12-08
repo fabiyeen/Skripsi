@@ -1,0 +1,12 @@
+{
+  "timestamp": "2026-12-08T03:17:43.375812+00:00",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "memory": "15.7 GiB",
+  "os": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "uvicorn_workers": 1,
+  "db_pool": "pool_size=10, max_overflow=20",
+  "note": "backend, database, SMTP sink and load generator on the same machine"
+}

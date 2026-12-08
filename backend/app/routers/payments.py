@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -29,11 +29,15 @@ def handle_notification(payload: dict, db: Session, s: Settings, bg: BackgroundT
 
 
 @router.post("/notification")
-async def notification(request: Request, bg: BackgroundTasks, db: Session = Depends(get_db),
-                       s: Settings = Depends(get_settings)):
+def notification(bg: BackgroundTasks, payload: dict = Body(...), db: Session = Depends(get_db),
+                 s: Settings = Depends(get_settings)):
     """Set this URL as the notification URL in the gateway dashboard:
-    https://<backend>/api/payments/notification"""
-    return handle_notification(await request.json(), db, s, bg)
+    https://<backend>/api/payments/notification
+
+    Deliberately a plain `def`: FastAPI runs it in the thread pool. As `async def`
+    the blocking database calls ran on the event loop, and with ~50 payments at
+    once the server froze (found by bench/run_bench.py, see bench/README.md)."""
+    return handle_notification(payload, db, s, bg)
 
 
 @router.get("/mock/{gateway_ref}")
