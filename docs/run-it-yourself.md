@@ -111,9 +111,10 @@ order shows as PAID (method `qris`) in the admin dashboard.
 1. Sign up at https://dashboard.sandbox.midtrans.com (email + password, no business
    documents needed for sandbox).
 2. Make sure the switch at the top says **Sandbox**, not Production.
-3. Go to **Settings > Access Keys**. You see a *Merchant ID*, a *Client Key* and a
-   *Server Key*. We only need the **Server Key** (it starts with `SB-Mid-server-`).
-   The Client Key is not used.
+3. Go to **Settings > Access Keys** and open **General credentials** (not *BI-SNAP
+   credentials*, which is a different API we don't use). You see a *Merchant ID*, a
+   *Client Key* and a *Server Key*. We only need the **Server Key** (it starts with
+   `SB-Mid-server-`). The Client Key is not used.
 
 The Server Key is a password. Put it only in `backend/.env`. Never paste it in a chat,
 a screenshot, the thesis, or GitHub. `backend/.env` is already ignored by git.
