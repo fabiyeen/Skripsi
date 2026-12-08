@@ -14,6 +14,9 @@ class CreatedPayment:
     gateway_ref: str
     payment_url: str
     raw: dict = field(default_factory=dict)
+    # QRIS only: the QR image URL from the gateway and/or the raw QR text.
+    qr_image_url: str | None = None
+    qr_string: str | None = None
 
 
 @dataclass
@@ -43,3 +46,8 @@ class PaymentGateway(Protocol):
     def create_payment(self, req: PaymentRequest) -> CreatedPayment: ...
 
     def parse_notification(self, payload: dict) -> GatewayNotification: ...
+
+    def get_status(self, gateway_ref: str) -> GatewayNotification | None:
+        """Ask the gateway for the current status (fallback when the webhook cannot
+        reach us, e.g. on localhost). None = gateway has nothing to report."""
+        ...

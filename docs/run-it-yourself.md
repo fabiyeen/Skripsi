@@ -95,6 +95,69 @@ The e-ticket is saved as an `.eml` file in `backend/outbox/` (open it with any m
 app). Admin dashboard: http://localhost:3000/admin, login `admin@example.com` /
 `admin123`. Stop either terminal with Ctrl+C.
 
+## 5b. Pay with QRIS in the Midtrans sandbox (optional, no real money)
+
+The mock payment page from step 5 is enough for tests. To see a real QRIS code instead,
+use Midtrans' free **sandbox** (test mode). Nothing here costs money, and no real
+e-wallet is charged.
+
+**What happens:** the buyer picks seats, the order page shows a QRIS code with the
+countdown, you "pay" it on Midtrans' simulator website, and within a few seconds the
+page turns to "Pembayaran berhasil", the e-ticket lands in `backend/outbox/`, and the
+order shows as PAID (method `qris`) in the admin dashboard.
+
+**1. Get your sandbox key (once)**
+
+1. Sign up at https://dashboard.sandbox.midtrans.com (email + password, no business
+   documents needed for sandbox).
+2. Make sure the switch at the top says **Sandbox**, not Production.
+3. Go to **Settings > Access Keys**. You see a *Merchant ID*, a *Client Key* and a
+   *Server Key*. We only need the **Server Key** (it starts with `SB-Mid-server-`).
+   The Client Key is not used.
+
+The Server Key is a password. Put it only in `backend/.env`. Never paste it in a chat,
+a screenshot, the thesis, or GitHub. `backend/.env` is already ignored by git.
+
+**2. Put it in `backend/.env`**
+
+Open `backend/.env` in a text editor (e.g. `notepad .env` in PowerShell inside
+`backend/`) and change these two lines:
+
+```
+PAYMENT_GATEWAY=midtrans
+MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxxxxxx
+```
+
+Leave `MIDTRANS_IS_PRODUCTION=false`. If your `.env` is older and has no
+`MIDTRANS_PAYMENT` line, that's fine: QRIS is the default. Save, then restart the
+backend (Ctrl+C, then `uvicorn app.main:app --reload` again). The frontend needs no
+change.
+
+**3. Buy a ticket and pay with the simulator**
+
+1. Open http://localhost:3000, pick a seat, fill in the form, continue.
+2. The order page shows a QR code. Under it, press **Salin URL gambar QR**.
+3. Open the QRIS simulator: https://simulator.sandbox.midtrans.com/v2/qris/index
+   (the order page links to it too). Paste the URL into the field and press the
+   button to look it up, then press **Pay**.
+4. Go back to the order page. Within about 5 seconds it switches to "Pembayaran
+   berhasil" by itself.
+
+If the simulator says the QR is not found, your account may be older and use the old
+simulator: https://simulator.sandbox.midtrans.com/qris/index
+
+**How the system notices the payment.** Midtrans normally tells our server by calling
+a webhook (`/api/payments/notification`). On your laptop Midtrans cannot reach
+`localhost`, so the backend also asks Midtrans every 5 seconds
+(`GET /v2/{order_id}/status`) and while the order page is open. Both paths check
+Midtrans' `signature_key` and run the same code, so a payment is counted exactly once.
+When the app is on a public server later, set the Payment Notification URL in the
+dashboard (**Settings > Configuration**, field "Payment Notification URL") to
+`https://<your-backend>/api/payments/notification`.
+
+To go back to the mock page, set `PAYMENT_GATEWAY=mock` and restart the backend.
+The tests and the benchmark always use the mock, so they never need a key.
+
 ## 6. Run the automated tests (about 10 seconds)
 
 In `backend/`, `(.venv)` active, database running:
@@ -103,7 +166,8 @@ In `backend/`, `(.venv)` active, database running:
 pytest
 ```
 
-Expected last line: `24 passed`. They cover the whole booking flow, 30 buyers racing
+Expected last line: `27 passed`. They cover the whole booking flow, QRIS against a
+fake Midtrans (charge, polling, forged answers), 30 buyers racing
 for one seat, hold expiry, late and failed payments, webhook signature and
 duplicates, the admin dashboard and the metric calculations.
 
@@ -137,6 +201,9 @@ ran on. `tabel.md` lists the specs at the top. The method and its limits are in
 |---|---|
 | `connection refused` / `could not connect to server` | Docker Desktop not running, or `docker compose up -d` not done |
 | `database "tiket_test" does not exist` (or `tiket_bench`) | run the two `createdb` commands in step 3 |
+| `MIDTRANS_SERVER_KEY is not set` | step 5b part 2: the key line in `backend/.env` is empty, or the backend was not restarted |
+| "Gagal menghubungi payment gateway: ... 401" | wrong key, or a Production key with `MIDTRANS_IS_PRODUCTION=false`. Copy the Server Key again from the **Sandbox** dashboard |
+| "Gagal menghubungi payment gateway: ... 402" | QRIS/GoPay is off for your account: Midtrans sandbox dashboard, **Settings > Payment**, turn on QRIS / GoPay |
 | `python` not found (Windows) | reinstall Python with "Add python.exe to PATH" ticked, or use `py` instead of `python` |
 | `No module named ...` | the virtual environment isn't active: activate it (step 4) |
 | `address already in use` on port 8001 (benchmark) | a previous run is still alive: close that terminal, or set another port, e.g. `$env:BENCH_PORT=8011` (PowerShell) / `BENCH_PORT=8011` before the command (macOS/Linux) |

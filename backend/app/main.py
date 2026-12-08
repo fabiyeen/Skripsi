@@ -13,7 +13,9 @@ from .config import get_settings
 from .db import Base, SessionLocal, engine
 from .models import AdminRole, AdminUser
 from .routers import admin, payments, public
-from .services.booking import BookingError, expire_holds
+from .payments import get_gateway
+from .services.booking import BookingError, check_payment, expire_holds, pending_payment_refs
+from .services.tickets import deliver_order
 
 logger = logging.getLogger("tiket")
 
@@ -42,13 +44,44 @@ async def expiry_loop() -> None:
         await asyncio.sleep(s.expire_sweep_seconds)
 
 
+def poll_payments_once() -> int:
+    """Ask the gateway about every unpaid payment. Fallback for the webhook, which
+    cannot reach a laptop. Returns how many orders became PAID."""
+    s, gw, paid = get_settings(), get_gateway(), 0
+    with SessionLocal() as db:
+        for ref in pending_payment_refs(db):
+            order = check_payment(db, s, gw, ref)
+            if order is not None:
+                paid += 1
+                deliver_order(order.id, s)
+    return paid
+
+
+async def payment_poll_loop() -> None:
+    s = get_settings()
+    while True:
+        await asyncio.sleep(s.payment_poll_seconds)
+        try:
+            n = await asyncio.to_thread(poll_payments_once)
+            if n:
+                logger.info("payment poll: %d order(s) paid", n)
+        except Exception:
+            logger.exception("payment poll failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    task = asyncio.create_task(expiry_loop()) if get_settings().run_background_jobs else None
+    s = get_settings()
+    tasks = []
+    if s.run_background_jobs:
+        tasks.append(asyncio.create_task(expiry_loop()))
+        # The mock gateway calls the webhook itself, so there is nothing to poll.
+        if s.payment_gateway != "mock" and s.payment_poll_seconds > 0:
+            tasks.append(asyncio.create_task(payment_poll_loop()))
     yield
-    if task:
-        task.cancel()
+    for t in tasks:
+        t.cancel()
 
 
 app = FastAPI(title="Sistem Tiket Teater", version="0.1.0", lifespan=lifespan)

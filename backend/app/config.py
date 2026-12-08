@@ -50,10 +50,15 @@ class Settings(BaseSettings):
     contact_email: str = ""
 
     # --- payment gateway ---
-    # "mock" = built-in fake payment page for demos/tests; "midtrans" = Midtrans Snap.
+    # "mock" = built-in fake payment page for demos/tests; "midtrans" = Midtrans.
     payment_gateway: str = "mock"
-    midtrans_server_key: str = ""
+    midtrans_server_key: str = ""  # sandbox keys start with SB-Mid-server-
     midtrans_is_production: bool = False
+    # "qris" = QR code on our own order page (Core API); "snap" = Midtrans hosted page.
+    midtrans_payment: str = "qris"
+    # How often the server asks the gateway about unpaid orders (fallback for the
+    # webhook, which cannot reach localhost). 0 = never.
+    payment_poll_seconds: int = 5
 
     # --- e-ticket delivery ---
     # "console" = write .eml files to email_outbox_dir; "smtp" = send for real.

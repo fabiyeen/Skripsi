@@ -356,6 +356,8 @@ tbody tr:hover td { background: rgba(201, 162, 74, 0.03); }
 .seat-pill { background: var(--gold); color: var(--gold-ink); font-weight: 700; font-size: 0.78rem; padding: 0.15rem 0.55rem; border-radius: 6px; }
 .seat-pill.vip { background: linear-gradient(180deg, #f3d996, #c9a24a); }
 .notice { display: flex; gap: 0.6rem; font-size: 0.8rem; color: var(--muted); background: var(--ink-3); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; align-items: flex-start; }
+.qris { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; margin: 1.2rem auto 0; max-width: 360px; }
+.qris img { background: #fff; padding: 10px; border-radius: var(--radius-sm); border: 2px solid var(--gold); width: 240px; height: 240px; }
 .notice svg { color: var(--gold); flex: 0 0 auto; margin-top: 2px; }
 
 /* bottom bar on phones */

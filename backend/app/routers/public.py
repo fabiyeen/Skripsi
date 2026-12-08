@@ -1,15 +1,20 @@
 """Buyer-facing API (no login)."""
 
-from fastapi import APIRouter, Depends, HTTPException
+import io
+
+import qrcode
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import Settings, get_settings
 from ..db import get_db
-from ..models import Order, Show, ShowStatus
+from ..models import Order, OrderStatus, Payment, PaymentStatus, Show, ShowStatus
 from ..payments import get_gateway
-from ..schemas import OrderCreate, OrderCreated, OrderOut, ShowDetail, ShowSummary
+from ..schemas import OrderCreate, OrderCreated, OrderOut, QrisOut, ShowDetail, ShowSummary
 from ..services import booking
+from ..services.tickets import deliver_order
 from .common import load_seats, seat_out, show_summary
 
 router = APIRouter(prefix="/api", tags=["public"])
@@ -31,6 +36,8 @@ def public_config(s: Settings = Depends(get_settings)):
         "buyer_phone_required": s.buyer_phone_required,
         "form_extra_fields": [f.model_dump() for f in s.form_extra_fields],
         "payment_gateway": s.payment_gateway,
+        # True = Midtrans sandbox: the order page shows the simulator helper (no real money).
+        "payment_sandbox": s.payment_gateway == "midtrans" and not s.midtrans_is_production,
     }
 
 
@@ -72,15 +79,51 @@ def _get_order(db: Session, code: str) -> Order:
     return order
 
 
-@router.get("/orders/{code}", response_model=OrderOut)
-def get_order(code: str, db: Session = Depends(get_db)):
-    o = _get_order(db, code)
+def _order_out(db: Session, o: Order) -> OrderOut:
+    qr = booking.qr_of(o)
     return OrderOut(
         order_code=o.order_code, status=o.status, total_amount=o.total_amount,
         hold_expires_at=o.hold_expires_at, created_at=o.created_at, paid_at=o.paid_at,
         payment_url=o.payment_url, seats=[i.show_seat.seat.label for i in o.items],
         show=show_summary(o.show, load_seats(db, o.show_id)), buyer_name=o.buyer.full_name,
+        qris=QrisOut(image_path=f"/api/orders/{o.order_code}/qris.png",
+                     gateway_image_url=qr.get("image_url")) if qr else None,
     )
+
+
+@router.get("/orders/{code}", response_model=OrderOut)
+def get_order(code: str, db: Session = Depends(get_db)):
+    return _order_out(db, _get_order(db, code))
+
+
+@router.post("/orders/{code}/check-payment", response_model=OrderOut)
+def check_payment(code: str, bg: BackgroundTasks, db: Session = Depends(get_db),
+                  s: Settings = Depends(get_settings)):
+    """The order page calls this every few seconds while unpaid. It asks the gateway
+    directly, so payment is detected even when the webhook cannot reach us (localhost)."""
+    o = _get_order(db, code)
+    if o.status == OrderStatus.PENDING_PAYMENT:
+        refs = [p.gateway_ref for p in o.payments if p.status == PaymentStatus.PENDING and p.gateway_ref]
+        for ref in refs:
+            paid = booking.check_payment(db, s, get_gateway(), ref)
+            if paid is not None:
+                bg.add_task(deliver_order, paid.id, s)
+                break
+        db.expire_all()
+        o = _get_order(db, code)
+    return _order_out(db, o)
+
+
+@router.get("/orders/{code}/qris.png")
+def qris_image(code: str, db: Session = Depends(get_db)):
+    qr = booking.qr_of(_get_order(db, code))
+    if not qr:
+        raise HTTPException(404, "Tidak ada QRIS aktif untuk pesanan ini")
+    if not qr.get("string"):
+        return RedirectResponse(qr["image_url"])
+    buf = io.BytesIO()
+    qrcode.make(qr["string"], box_size=10, border=2).save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/orders/{code}/pay", response_model=OrderCreated)
