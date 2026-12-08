@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     rebook_late_payments: bool = True
     expire_sweep_seconds: int = 30
 
+    # --- branding (shown on the website and in the e-ticket email) ---
+    theater_tagline: str = "Komunitas seni pertunjukan"
+    # Full URL or a path under frontend/public, e.g. /brand/logo.png. Empty = text placeholder.
+    theater_logo_url: str = ""
+    contact_whatsapp: str = ""  # international format without +, e.g. 6281234567890
+    contact_instagram: str = ""  # handle without @
+    contact_email: str = ""
+
     # --- payment gateway ---
     # "mock" = built-in fake payment page for demos/tests; "midtrans" = Midtrans Snap.
     payment_gateway: str = "mock"

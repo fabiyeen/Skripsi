@@ -1,19 +1,27 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AdminNav from "@/components/AdminNav";
+import Icon from "@/components/Icon";
 import SeatMap from "@/components/SeatMap";
-import { api, API_URL, dateTime, getToken, rupiah, type AdminOrder, type AdminSeat } from "@/lib/api";
+import { api, API_URL, dateTime, getToken, longDate, rupiah, timeOnly, type AdminOrder, type AdminSeat, type ShowSummary } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
 
-const STATUSES = ["", "PAID", "PENDING_PAYMENT", "EXPIRED", "REFUND_REQUIRED", "CANCELLED", "FAILED"];
+const STATUSES: Record<string, string> = {
+  "": "Semua status", PAID: "Lunas", PENDING_PAYMENT: "Menunggu bayar", EXPIRED: "Kedaluwarsa",
+  REFUND_REQUIRED: "Perlu refund", CANCELLED: "Dibatalkan", FAILED: "Gagal",
+};
+const SEAT_STATUS: Record<string, string> = { AVAILABLE: "Tersedia", HELD: "Ditahan", BOOKED: "Terjual" };
 
 export default function AdminShow({ showId }: { showId: string }) {
   const ready = useAdmin();
+  const [show, setShow] = useState<ShowSummary | null>(null);
   const [seats, setSeats] = useState<AdminSeat[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [filter, setFilter] = useState("");
-  const [picked, setPicked] = useState<AdminSeat | null>(null);
+  const [query, setQuery] = useState("");
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
 
   const load = useCallback(() => {
@@ -23,10 +31,11 @@ export default function AdminShow({ showId }: { showId: string }) {
 
   useEffect(() => {
     if (!ready) return;
+    api<ShowSummary[]>("/api/admin/shows", { admin: true }).then((all) => setShow(all.find((s) => s.id === showId) ?? null));
     load();
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
-  }, [ready, load]);
+  }, [ready, load, showId]);
 
   async function downloadCsv() {
     const res = await fetch(`${API_URL}/api/admin/shows/${showId}/orders.csv`, { headers: { Authorization: `Bearer ${getToken()}` } });
@@ -52,61 +61,114 @@ export default function AdminShow({ showId }: { showId: string }) {
   }
 
   if (!ready) return null;
+  const picked = seats.find((s) => s.id === pickedId) ?? null;
   const booked = seats.filter((s) => s.status === "BOOKED").length;
+  const held = seats.filter((s) => s.status === "HELD").length;
+  const checked = seats.filter((s) => s.checked_in).length;
   const revenue = orders.filter((o) => o.status === "PAID").reduce((sum, o) => sum + Number(o.total_amount), 0);
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? orders.filter((o) => [o.order_code, o.buyer_name, o.buyer_email, o.buyer_phone ?? "", o.seats.join(" ")].join(" ").toLowerCase().includes(q))
+    : orders;
 
   return (
     <>
       <AdminNav />
-      <h1>Peta kursi & data pembeli</h1>
-      <p className="muted">{booked}/{seats.length} kursi terjual · pendapatan {rupiah(revenue)} · diperbarui otomatis tiap 10 detik</p>
-      {msg && <p className="ok">{msg}</p>}
-      <div className="row">
-        <div className="card" style={{ flex: "2 1 520px" }}>
-          <SeatMap seats={seats} admin onSeatClick={setPicked} checkedIn={(s) => s.checked_in} />
-          <p className="muted" style={{ textAlign: "center" }}>Kursi bergaris hijau = sudah check-in. Klik kursi untuk melihat pemesan.</p>
+      <div className="container page">
+        <Link href="/admin" className="backlink" style={{ marginTop: "1rem" }}><Icon name="back" size={15} /> Dasbor</Link>
+        <div className="page-head" style={{ marginTop: "0.2rem" }}>
+          <div>
+            <div className="eyebrow">{show ? `${longDate(show.starts_at)} · ${timeOnly(show.starts_at)}` : "Jadwal"}</div>
+            <h1>{show?.event_title ?? "Peta kursi & pembeli"}</h1>
+          </div>
+          <span className="spacer" />
+          {show && <span className={`badge ${show.status}`}>{({ DRAFT: "Draf", ON_SALE: "Dijual", CLOSED: "Ditutup" } as Record<string, string>)[show.status] ?? show.status}</span>}
         </div>
-        <div className="card" style={{ flex: "1 1 260px" }}>
-          <h3 style={{ marginTop: 0 }}>Detail kursi</h3>
-          {picked ? (
-            <p>
-              <b>{picked.label}</b> · {picked.seat_class} · {rupiah(picked.price)}<br />
-              <span className={`badge ${picked.status}`}>{picked.status}</span><br />
-              {picked.order_code && <>Pesanan {picked.order_code}<br />{picked.buyer_name}<br />{picked.buyer_email}<br />{picked.buyer_phone}</>}
-            </p>
-          ) : <p className="muted">Pilih kursi pada peta.</p>}
+
+        <div className="stats">
+          <div className="stat-card"><div className="k">Terjual</div><div className="v gold">{booked}<span className="muted" style={{ fontSize: "1rem" }}>/{seats.length}</span></div><div className="s">{held} sedang ditahan</div></div>
+          <div className="stat-card"><div className="k">Pendapatan</div><div className="v">{rupiah(revenue)}</div><div className="s">dari pesanan lunas{filter && filter !== "PAID" ? " (sesuai filter)" : ""}</div></div>
+          <div className="stat-card"><div className="k">Sudah check-in</div><div className="v">{checked}</div><div className="s">dari {booked} penonton</div></div>
+          <div className="stat-card"><div className="k">Pesanan</div><div className="v">{orders.length}</div><div className="s">{STATUSES[filter]}</div></div>
         </div>
-      </div>
-      <div className="card">
-        <div className="row" style={{ alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>Pesanan</h3>
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: "auto" }}>
-            {STATUSES.map((s) => <option key={s} value={s}>{s || "Semua status"}</option>)}
-          </select>
-          <span style={{ flex: 1 }} />
-          <button className="secondary" onClick={downloadCsv}>Unduh CSV</button>
+
+        {msg && <div className="alert ok">{msg}</div>}
+
+        <div className="booking">
+          <section className="card seatmap-wrap">
+            <div className="card-title"><h3>Peta kursi</h3><span className="spacer" /><span className="muted tiny">Diperbarui tiap 10 detik</span></div>
+            <SeatMap seats={seats} admin onSeatClick={(s) => setPickedId(s.id)} checkedIn={(s) => s.checked_in} pickedId={pickedId ?? undefined} />
+          </section>
+          <aside className="card summary seat-detail">
+            <div className="eyebrow">Detail kursi</div>
+            {picked ? (
+              <>
+                <div className="row" style={{ alignItems: "center", marginTop: "0.6rem" }}>
+                  <span className="big">{picked.label}</span>
+                  <span className="spacer" />
+                  <span className={`badge ${picked.status}`}>{SEAT_STATUS[picked.status]}</span>
+                </div>
+                <div className="muted small">{picked.seat_class} · {rupiah(picked.price)}</div>
+                {picked.order_code ? (
+                  <div className="who">
+                    <div className="mono" style={{ fontWeight: 700 }}>{picked.order_code}</div>
+                    <div>{picked.buyer_name}</div>
+                    <div className="muted">{picked.buyer_email}</div>
+                    {picked.buyer_phone && <div className="muted">{picked.buyer_phone}</div>}
+                    {picked.checked_in && <div className="ok" style={{ marginTop: "0.4rem" }}><Icon name="check" size={13} /> Sudah check-in</div>}
+                    {picked.buyer_phone && (
+                      <a className="btn secondary sm" style={{ marginTop: "0.6rem" }} target="_blank" rel="noreferrer"
+                        href={`https://wa.me/${picked.buyer_phone.replace(/\D/g, "").replace(/^0/, "62")}`}>
+                        <Icon name="chat" size={13} /> Chat WhatsApp
+                      </a>
+                    )}
+                  </div>
+                ) : <p className="muted small" style={{ marginTop: "0.6rem" }}>Belum ada pemesan.</p>}
+              </>
+            ) : <p className="muted small" style={{ marginTop: "0.6rem" }}>Ketuk kursi pada peta untuk melihat siapa pemesannya.</p>}
+          </aside>
         </div>
-        <table style={{ marginTop: "0.8rem" }}>
-          <thead><tr><th>Kode</th><th>Status</th><th>Pembeli</th><th>Kursi</th><th>Total</th><th>Dipesan</th><th>Tiket terkirim</th><th></th></tr></thead>
-          <tbody>
-            {orders.map((o) => (
-              <tr key={o.id}>
-                <td>{o.order_code}</td>
-                <td><span className={`badge ${o.status}`}>{o.status}</span></td>
-                <td>{o.buyer_name}<br /><span className="muted">{o.buyer_email}<br />{o.buyer_phone}</span>
-                  {Object.entries(o.extra_fields).map(([k, v]) => <div key={k} className="muted">{k}: {v}</div>)}</td>
-                <td>{o.seats.join(", ")}</td>
-                <td>{rupiah(o.total_amount)}</td>
-                <td>{dateTime(o.created_at)}</td>
-                <td>{dateTime(o.ticket_sent_at)}</td>
-                <td>
-                  {o.status === "PAID" && <button className="secondary" onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}{" "}
-                  {["PAID", "PENDING_PAYMENT", "REFUND_REQUIRED"].includes(o.status) && <button className="secondary" onClick={() => act(o, "cancel")}>Batalkan</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+        <section className="card">
+          <div className="card-title">
+            <h3>Pesanan</h3>
+            <span className="spacer" />
+            <button className="secondary sm" onClick={downloadCsv}><Icon name="download" size={14} /> Unduh CSV</button>
+          </div>
+          <div className="row" style={{ gap: "0.6rem", marginBottom: "0.8rem" }}>
+            <input placeholder="Cari kode, nama, email, kursi…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: "2 1 220px", margin: 0 }} aria-label="Cari pesanan" />
+            <select value={filter} onChange={(e) => setFilter(e.target.value)} style={{ flex: "1 1 160px", margin: 0 }} aria-label="Filter status">
+              {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+          {shown.length === 0 ? <p className="muted">Tidak ada pesanan.</p> : (
+            <div className="table-wrap">
+              <table className="responsive">
+                <thead><tr><th>Kode</th><th>Status</th><th>Pembeli</th><th>Kursi</th><th>Total</th><th>Dipesan</th><th>Tiket terkirim</th><th></th></tr></thead>
+                <tbody>
+                  {shown.map((o) => (
+                    <tr key={o.id}>
+                      <td data-label="Kode" className="mono">{o.order_code}</td>
+                      <td data-label="Status"><span className={`badge ${o.status}`}>{STATUSES[o.status] ?? o.status}</span></td>
+                      <td data-label="Pembeli"><div>{o.buyer_name}<div className="muted small">{o.buyer_email}<br />{o.buyer_phone}</div>
+                        {Object.entries(o.extra_fields).map(([k, v]) => <div key={k} className="muted tiny">{k}: {v}</div>)}</div></td>
+                      <td data-label="Kursi"><div className="seat-pills">{o.seats.map((s) => <span className="seat-pill" key={s}>{s}</span>)}</div></td>
+                      <td data-label="Total">{rupiah(o.total_amount)}</td>
+                      <td data-label="Dipesan" className="small">{dateTime(o.created_at)}</td>
+                      <td data-label="Tiket" className="small">{dateTime(o.ticket_sent_at)}</td>
+                      <td data-label="">
+                        <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
+                          {o.status === "PAID" && <button className="secondary sm" onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}
+                          {["PAID", "PENDING_PAYMENT", "REFUND_REQUIRED"].includes(o.status) && <button className="danger sm" onClick={() => act(o, "cancel")}>Batalkan</button>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

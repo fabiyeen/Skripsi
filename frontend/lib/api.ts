@@ -50,6 +50,11 @@ export interface ExtraField {
 
 export interface PublicConfig {
   theater_name: string;
+  theater_tagline: string;
+  theater_logo_url: string;
+  contact_whatsapp: string;
+  contact_instagram: string;
+  contact_email: string;
   hold_minutes: number;
   max_seats_per_order: number;
   currency: string;
@@ -134,4 +139,13 @@ export const rupiah = (v: string | number | null | undefined) =>
   v == null ? "-" : new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(v));
 
 export const dateTime = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-";
+  iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) : "-";
+
+// ---- date helpers (Indonesian, theatre local time) -------------------------
+const TZ = "Asia/Jakarta";
+const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString("id-ID", { timeZone: TZ, ...o });
+export const dayNum = (iso: string) => fmt(iso, { day: "numeric" });
+export const monthShort = (iso: string) => fmt(iso, { month: "short" }).replace(".", "");
+export const weekday = (iso: string) => fmt(iso, { weekday: "long" });
+export const longDate = (iso: string) => fmt(iso, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+export const timeOnly = (iso: string) => `${fmt(iso, { hour: "2-digit", minute: "2-digit" })} WIB`;
