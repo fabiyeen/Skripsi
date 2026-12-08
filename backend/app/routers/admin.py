@@ -1,0 +1,290 @@
+"""Admin API (JWT). Dashboard data, show setup, refunds, check-in, metrics."""
+
+import csv
+import io
+import uuid
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import create_token, current_admin, verify_password
+from ..config import Settings, get_settings
+from ..db import get_db
+from ..models import (
+    AdminTaskCategory,
+    AdminTimeEntry,
+    AdminUser,
+    AuditLog,
+    Event,
+    NotificationStatus,
+    Order,
+    OrderStatus,
+    Seat,
+    Show,
+    ShowSeat,
+    ShowStatus,
+    Ticket,
+    Venue,
+)
+from ..schemas import (
+    AdminOrderOut,
+    AdminSeatOut,
+    CancelIn,
+    CheckInIn,
+    EventCreate,
+    LoginIn,
+    ShowCreate,
+    ShowStatusIn,
+    ShowSummary,
+    TimeEntryIn,
+    TimeEntryOut,
+    VenueCreate,
+)
+from ..services import booking, metrics
+from ..services.audit import log
+from ..services.tickets import deliver_order, verify_ticket_payload
+from .common import load_seats, seat_out, show_summary
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+auth_router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+@auth_router.post("/login")
+def login(body: LoginIn, db: Session = Depends(get_db)):
+    admin = db.scalars(select(AdminUser).where(AdminUser.email == body.email.strip().lower())).one_or_none()
+    if admin is None or not verify_password(body.password, admin.password_hash):
+        raise HTTPException(401, "Email atau kata sandi salah")
+    return {"access_token": create_token(admin), "token_type": "bearer",
+            "admin": {"email": admin.email, "full_name": admin.full_name, "role": admin.role}}
+
+
+@router.get("/me")
+def me(admin: AdminUser = Depends(current_admin)):
+    return {"email": admin.email, "full_name": admin.full_name, "role": admin.role}
+
+
+# ---------- setup: venues, events, shows ----------
+
+@router.get("/venues")
+def list_venues(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    return [{"id": v.id, "name": v.name, "address": v.address, "seat_count": len(v.seats)}
+            for v in db.scalars(select(Venue).order_by(Venue.name))]
+
+
+@router.post("/venues", status_code=201)
+def create_venue(body: VenueCreate, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin)):
+    """Simple rectangular layout. Irregular layouts: insert rows into `seats` directly."""
+    v = Venue(name=body.name, address=body.address)
+    db.add(v)
+    for row in body.rows:
+        for n in range(1, body.seats_per_row + 1):
+            db.add(Seat(venue=v, section=body.section, row_label=row, seat_number=n,
+                        seat_class="VIP" if row in body.vip_rows else "REGULAR"))
+    db.flush()
+    log(db, admin.email, "VENUE_CREATED", venue=v.name)
+    db.commit()
+    return {"id": v.id}
+
+
+@router.get("/events")
+def list_events(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    return [{"id": e.id, "title": e.title, "description": e.description, "poster_url": e.poster_url,
+             "shows": [str(s.id) for s in e.shows]}
+            for e in db.scalars(select(Event).order_by(Event.created_at.desc()))]
+
+
+@router.post("/events", status_code=201)
+def create_event(body: EventCreate, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin)):
+    e = Event(**body.model_dump(), created_by=admin.id)
+    db.add(e)
+    db.flush()
+    log(db, admin.email, "EVENT_CREATED", event_id=e.id)
+    db.commit()
+    return {"id": e.id}
+
+
+@router.post("/shows", status_code=201)
+def create_show(body: ShowCreate, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin),
+                s: Settings = Depends(get_settings)):
+    prices = body.prices or s.seat_prices
+    venue = db.get(Venue, body.venue_id)
+    if venue is None or db.get(Event, body.event_id) is None:
+        raise HTTPException(404, "Venue atau event tidak ditemukan")
+    show = Show(event_id=body.event_id, venue_id=body.venue_id, starts_at=body.starts_at,
+                sales_open_at=body.sales_open_at, sales_close_at=body.sales_close_at, status=ShowStatus.DRAFT)
+    db.add(show)
+    db.flush()
+    for seat in venue.seats:
+        if seat.seat_class not in prices:
+            raise HTTPException(422, f"Harga untuk kelas {seat.seat_class} belum diatur")
+        db.add(ShowSeat(show_id=show.id, seat_id=seat.id, price=prices[seat.seat_class]))
+    log(db, admin.email, "SHOW_CREATED", event_id=body.event_id, show=show.id)
+    db.commit()
+    return {"id": show.id}
+
+
+@router.get("/shows", response_model=list[ShowSummary])
+def admin_shows(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    shows = db.scalars(select(Show).order_by(Show.starts_at)).all()
+    return [show_summary(sh, load_seats(db, sh.id)) for sh in shows]
+
+
+@router.post("/shows/{show_id}/status")
+def set_show_status(show_id: uuid.UUID, body: ShowStatusIn, db: Session = Depends(get_db),
+                    admin: AdminUser = Depends(current_admin)):
+    if body.status not in ShowStatus.__members__:
+        raise HTTPException(422, f"Status harus salah satu dari {list(ShowStatus.__members__)}")
+    show = db.get(Show, show_id) or _404()
+    show.status = body.status
+    log(db, admin.email, "SHOW_STATUS", event_id=show.event_id, show=show.id, status=body.status)
+    db.commit()
+    return {"ok": True}
+
+
+def _404():
+    raise HTTPException(404, "Tidak ditemukan")
+
+
+# ---------- dashboard: seat map and buyers ----------
+
+@router.get("/shows/{show_id}/seats", response_model=list[AdminSeatOut])
+def admin_seat_map(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    seats = load_seats(db, show_id)
+    orders = {o.id: o for o in db.scalars(select(Order).where(Order.show_id == show_id))}
+    out = []
+    for s in seats:
+        base = seat_out(s).model_dump()
+        o = orders.get(s.order_id) if s.order_id and base["status"] != "AVAILABLE" else None
+        checked = False
+        if o is not None:
+            item = next((i for i in o.items if i.show_seat_id == s.id), None)
+            checked = bool(item and item.ticket and item.ticket.checked_in_at)
+        out.append(AdminSeatOut(**base, order_code=o.order_code if o else None,
+                                buyer_name=o.buyer.full_name if o else None,
+                                buyer_email=o.buyer.email if o else None,
+                                buyer_phone=o.buyer.phone_wa if o else None, checked_in=checked))
+    return out
+
+
+def _admin_order(o: Order) -> AdminOrderOut:
+    sent = [n.sent_at for n in o.notifications if n.status == NotificationStatus.SENT and n.sent_at]
+    settled = next((p for p in o.payments if p.status == "SETTLED"), None)
+    return AdminOrderOut(
+        id=o.id, order_code=o.order_code, status=o.status, total_amount=o.total_amount,
+        seats=[i.show_seat.seat.label for i in o.items], buyer_name=o.buyer.full_name,
+        buyer_email=o.buyer.email, buyer_phone=o.buyer.phone_wa, extra_fields=o.extra_fields or {},
+        created_at=o.created_at, paid_at=o.paid_at, ticket_sent_at=min(sent) if sent else None,
+        payment_method=settled.method if settled else None,
+    )
+
+
+@router.get("/shows/{show_id}/orders", response_model=list[AdminOrderOut])
+def admin_orders(show_id: uuid.UUID, status: str | None = None, db: Session = Depends(get_db),
+                 _: AdminUser = Depends(current_admin)):
+    q = select(Order).where(Order.show_id == show_id).order_by(Order.created_at.desc())
+    if status:
+        q = q.where(Order.status == status)
+    return [_admin_order(o) for o in db.scalars(q)]
+
+
+@router.get("/shows/{show_id}/orders.csv")
+def export_orders(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUser = Depends(current_admin),
+                  s: Settings = Depends(get_settings)):
+    """Buyer list as CSV (replaces the manual Excel recap)."""
+    extra_keys = [f.key for f in s.form_extra_fields]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["order_code", "status", "seats", "total", "name", "email", "phone_wa",
+                "created_at", "paid_at", "ticket_sent_at", *extra_keys])
+    q = select(Order).where(Order.show_id == show_id).order_by(Order.created_at)
+    for o in map(_admin_order, db.scalars(q)):
+        w.writerow([o.order_code, o.status, " ".join(o.seats), o.total_amount, o.buyer_name, o.buyer_email,
+                    o.buyer_phone or "", o.created_at.isoformat(), o.paid_at.isoformat() if o.paid_at else "",
+                    o.ticket_sent_at.isoformat() if o.ticket_sent_at else "",
+                    *[o.extra_fields.get(k, "") for k in extra_keys]])
+    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="orders-{show_id}.csv"'})
+
+
+# ---------- exceptions: cancel/refund, resend, check-in ----------
+
+@router.post("/orders/{order_id}/cancel")
+def cancel(order_id: uuid.UUID, body: CancelIn, db: Session = Depends(get_db),
+           admin: AdminUser = Depends(current_admin)):
+    o = booking.cancel_order(db, order_id, admin.email, body.reason)
+    return {"ok": True, "status": o.status}
+
+
+@router.post("/orders/{order_id}/resend-ticket")
+def resend(order_id: uuid.UUID, bg: BackgroundTasks, db: Session = Depends(get_db),
+           admin: AdminUser = Depends(current_admin), s: Settings = Depends(get_settings)):
+    o = db.get(Order, order_id) or _404()
+    if o.status != OrderStatus.PAID:
+        raise HTTPException(409, "Hanya pesanan PAID yang punya tiket")
+    log(db, admin.email, "TICKET_RESEND", order_id=o.id)
+    db.commit()
+    bg.add_task(deliver_order, o.id, s)
+    return {"ok": True}
+
+
+@router.post("/tickets/check-in")
+def check_in(body: CheckInIn, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin),
+             s: Settings = Depends(get_settings)):
+    code = verify_ticket_payload(body.payload.strip(), s)
+    if code is None:
+        raise HTTPException(400, "QR tidak valid")
+    t = db.scalars(select(Ticket).where(Ticket.ticket_code == code).with_for_update()).one_or_none()
+    if t is None:
+        raise HTTPException(404, "Tiket tidak ditemukan")
+    order = t.order_item.order
+    if order.status != OrderStatus.PAID:
+        raise HTTPException(409, f"Pesanan berstatus {order.status}")
+    already = t.checked_in_at is not None
+    if not already:
+        t.checked_in_at = booking.now()
+        log(db, admin.email, "TICKET_CHECKED_IN", order_id=order.id, ticket=code)
+    db.commit()
+    return {"ticket_code": code, "seat": t.order_item.show_seat.seat.label, "buyer": order.buyer.full_name,
+            "already_checked_in": already, "checked_in_at": t.checked_in_at}
+
+
+# ---------- metrics ----------
+
+@router.get("/time-entries", response_model=list[TimeEntryOut])
+def list_time_entries(event_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    rows = db.execute(select(AdminTimeEntry, AdminUser.email).join(AdminUser)
+                      .where(AdminTimeEntry.event_id == event_id).order_by(AdminTimeEntry.worked_on)).all()
+    return [TimeEntryOut(id=e.id, event_id=e.event_id, category=e.category, minutes=e.minutes, note=e.note,
+                         worked_on=e.worked_on, admin_email=email, created_at=e.created_at) for e, email in rows]
+
+
+@router.post("/time-entries", status_code=201)
+def add_time_entry(body: TimeEntryIn, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin)):
+    if body.category not in AdminTaskCategory.__members__:
+        raise HTTPException(422, f"Kategori harus salah satu dari {list(AdminTaskCategory.__members__)}")
+    data = body.model_dump(exclude_none=True)
+    e = AdminTimeEntry(**data, admin_id=admin.id)
+    db.add(e)
+    db.commit()
+    return {"id": e.id}
+
+
+@router.get("/metrics")
+def get_metrics(event_id: uuid.UUID | None = None, db: Session = Depends(get_db),
+                _: AdminUser = Depends(current_admin)):
+    out = {"processing_time": metrics.processing_times(db, event_id)}
+    if event_id:
+        out["admin_hours"] = metrics.admin_hours(db, event_id)
+    return out
+
+
+@router.get("/audit")
+def audit(order_id: uuid.UUID | None = None, limit: int = 100, db: Session = Depends(get_db),
+          _: AdminUser = Depends(current_admin)):
+    q = select(AuditLog).order_by(AuditLog.at.desc()).limit(min(limit, 1000))
+    if order_id:
+        q = q.where(AuditLog.order_id == order_id)
+    return [{"at": a.at, "actor": a.actor, "action": a.action, "order_id": a.order_id, "detail": a.detail}
+            for a in db.scalars(q)]

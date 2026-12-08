@@ -1,0 +1,74 @@
+"""All business settings live here so they can change after the stakeholder interview
+without touching code. Every value can be overridden with an environment variable
+(same name, upper case) or in backend/.env. See .env.example."""
+
+from decimal import Decimal
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ExtraField(BaseSettings):
+    """An extra question on the buyer form, e.g. 'Asal kampus'."""
+
+    key: str
+    label: str
+    required: bool = False
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # --- infrastructure ---
+    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/tiket"
+    frontend_url: str = "http://localhost:3000"
+    backend_url: str = "http://localhost:8000"
+    cors_origins: list[str] = ["http://localhost:3000"]
+
+    # --- business rules (UNCONFIRMED, revisit after interview) ---
+    theater_name: str = "Teater Rintisan"
+    hold_minutes: int = 10
+    max_seats_per_order: int = 6
+    # Default price per seat class, used when generating show_seats for a new show.
+    seat_prices: dict[str, Decimal] = {"REGULAR": Decimal("50000"), "VIP": Decimal("100000")}
+    currency: str = "IDR"
+    buyer_phone_required: bool = True
+    # Extra questions on the buyer form. JSON in env, e.g.
+    # FORM_EXTRA_FIELDS='[{"key":"source","label":"Tahu dari mana?","required":false}]'
+    form_extra_fields: list[ExtraField] = []
+    # If a payment arrives after the hold expired: rebook if the seats are still free.
+    rebook_late_payments: bool = True
+    expire_sweep_seconds: int = 30
+
+    # --- payment gateway ---
+    # "mock" = built-in fake payment page for demos/tests; "midtrans" = Midtrans Snap.
+    payment_gateway: str = "mock"
+    midtrans_server_key: str = ""
+    midtrans_is_production: bool = False
+
+    # --- e-ticket delivery ---
+    # "console" = write .eml files to email_outbox_dir; "smtp" = send for real.
+    email_backend: str = "console"
+    email_outbox_dir: str = "outbox"
+    email_from: str = "tiket@example.com"
+    smtp_host: str = "localhost"
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+
+    # --- admin auth ---
+    jwt_secret: str = "dev-only-secret-change-me-in-production-please"
+    jwt_expire_hours: int = 12
+    ticket_secret: str = "change-me-too"
+    # Created on first start if no admin exists.
+    bootstrap_admin_email: str = "admin@example.com"
+    bootstrap_admin_password: str = "admin123"
+
+    run_background_jobs: bool = Field(True, description="Disable in tests")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

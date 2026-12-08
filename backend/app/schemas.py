@@ -1,0 +1,148 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, EmailStr, Field
+
+
+class BuyerIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    phone_wa: str | None = Field(None, max_length=30, pattern=r"^[0-9+\-\s]*$")
+
+
+class OrderCreate(BaseModel):
+    show_id: uuid.UUID
+    show_seat_ids: list[uuid.UUID]
+    buyer: BuyerIn
+    extra_fields: dict[str, str] = {}
+
+
+class OrderCreated(BaseModel):
+    order_code: str
+    payment_url: str | None
+    hold_expires_at: datetime
+    total_amount: Decimal
+
+
+class SeatOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    section: str
+    row_label: str
+    seat_number: int
+    seat_class: str
+    price: Decimal
+    status: str
+
+
+class AdminSeatOut(SeatOut):
+    order_code: str | None = None
+    buyer_name: str | None = None
+    buyer_email: str | None = None
+    buyer_phone: str | None = None
+    checked_in: bool = False
+
+
+class ShowSummary(BaseModel):
+    id: uuid.UUID
+    event_id: uuid.UUID
+    event_title: str
+    event_description: str | None
+    poster_url: str | None
+    venue_name: str
+    starts_at: datetime
+    status: str
+    min_price: Decimal | None
+    available: int
+    held: int
+    booked: int
+
+
+class ShowDetail(ShowSummary):
+    seats: list[SeatOut]
+
+
+class OrderOut(BaseModel):
+    order_code: str
+    status: str
+    total_amount: Decimal
+    hold_expires_at: datetime
+    created_at: datetime
+    paid_at: datetime | None
+    payment_url: str | None
+    seats: list[str]
+    show: ShowSummary
+    buyer_name: str
+
+
+class AdminOrderOut(BaseModel):
+    id: uuid.UUID
+    order_code: str
+    status: str
+    total_amount: Decimal
+    seats: list[str]
+    buyer_name: str
+    buyer_email: str
+    buyer_phone: str | None
+    extra_fields: dict
+    created_at: datetime
+    paid_at: datetime | None
+    ticket_sent_at: datetime | None
+    payment_method: str | None
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class VenueCreate(BaseModel):
+    name: str
+    address: str | None = None
+    rows: list[str] = Field(min_length=1, examples=[["A", "B", "C"]])
+    seats_per_row: int = Field(ge=1, le=100)
+    section: str = "Main"
+    vip_rows: list[str] = []
+
+
+class EventCreate(BaseModel):
+    title: str
+    description: str | None = None
+    poster_url: str | None = None
+
+
+class ShowCreate(BaseModel):
+    event_id: uuid.UUID
+    venue_id: uuid.UUID
+    starts_at: datetime
+    sales_open_at: datetime | None = None
+    sales_close_at: datetime | None = None
+    # Price per seat class; defaults to SEAT_PRICES from config.
+    prices: dict[str, Decimal] | None = None
+
+
+class ShowStatusIn(BaseModel):
+    status: str
+
+
+class CancelIn(BaseModel):
+    reason: str = ""
+
+
+class CheckInIn(BaseModel):
+    payload: str
+
+
+class TimeEntryIn(BaseModel):
+    event_id: uuid.UUID
+    category: str
+    minutes: int = Field(ge=1, le=24 * 60)
+    note: str | None = None
+    worked_on: datetime | None = None
+
+
+class TimeEntryOut(TimeEntryIn):
+    id: uuid.UUID
+    admin_email: str
+    created_at: datetime
