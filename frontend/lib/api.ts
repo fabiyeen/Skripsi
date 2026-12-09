@@ -52,6 +52,7 @@ export interface PublicConfig {
   theater_name: string;
   theater_tagline: string;
   theater_logo_url: string;
+  hero_image_url: string;
   contact_whatsapp: string;
   contact_instagram: string;
   contact_email: string;
@@ -115,7 +116,7 @@ export const setToken = (t: string | null) =>
 
 export async function api<T>(path: string, init: RequestInit & { admin?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (init.admin) {
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -137,6 +138,48 @@ export async function api<T>(path: string, init: RequestInit & { admin?: boolean
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
 }
+
+/** Pictures uploaded in the CMS are stored as "/uploads/..." on the backend; other
+ * paths (e.g. /brand/logo.png in frontend/public) or full URLs are used as they are. */
+export const mediaUrl = (u: string | null | undefined) =>
+  !u ? "" : u.startsWith("/uploads/") ? `${API_URL}${u}` : u;
+
+/** Upload a picture from the admin CMS; returns the URL to save. */
+export async function uploadImage(file: File): Promise<string> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await api<{ url: string }>("/api/admin/uploads", { method: "POST", admin: true, body });
+  return res.url;
+}
+
+// ---- admin CMS types ---------------------------------------------------------
+export interface ClassPrice { seat_class: string; price: string; seats: number; sold_or_held: number }
+export interface AdminShowDetail {
+  id: string; event_id: string; venue_id: string; venue_name: string; starts_at: string;
+  sales_open_at: string | null; sales_close_at: string | null; status: string; order_count: number; prices: ClassPrice[];
+}
+export interface AdminEvent {
+  id: string; title: string; description: string | null; poster_url: string | null;
+  schedule?: { id: string; starts_at: string; status: string }[];
+  shows?: AdminShowDetail[] | string[];
+}
+export interface Venue { id: string; name: string; address: string | null; seat_count: number; seat_classes: string[] }
+export interface SiteContent {
+  hero_image_url: string; theater_logo_url: string; theater_tagline: string;
+  default_seat_prices: Record<string, string>; seat_classes: string[];
+  env_defaults: { theater_logo_url: string; theater_tagline: string; default_seat_prices: Record<string, string> };
+}
+
+/** ISO time -> value for <input type="datetime-local">, in theatre time (WIB). */
+export const toLocalInput = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+};
+/** <input type="datetime-local"> value (WIB) -> ISO with offset, or null when empty. */
+export const fromLocalInput = (v: string) => (v ? `${v}:00+07:00` : null);
 
 export const rupiah = (v: string | number | null | undefined) =>
   v == null ? "-" : new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(v));

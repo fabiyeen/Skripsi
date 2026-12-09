@@ -44,6 +44,7 @@ from ..schemas import (
 )
 from ..services import booking, metrics
 from ..services.audit import log
+from ..services.site import default_prices
 from ..services.tickets import deliver_order, verify_ticket_payload
 from .common import load_seats, seat_out, show_summary
 
@@ -69,7 +70,8 @@ def me(admin: AdminUser = Depends(current_admin)):
 
 @router.get("/venues")
 def list_venues(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
-    return [{"id": v.id, "name": v.name, "address": v.address, "seat_count": len(v.seats)}
+    return [{"id": v.id, "name": v.name, "address": v.address, "seat_count": len(v.seats),
+             "seat_classes": sorted({x.seat_class for x in v.seats})}
             for v in db.scalars(select(Venue).order_by(Venue.name))]
 
 
@@ -91,7 +93,9 @@ def create_venue(body: VenueCreate, db: Session = Depends(get_db), admin: AdminU
 @router.get("/events")
 def list_events(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
     return [{"id": e.id, "title": e.title, "description": e.description, "poster_url": e.poster_url,
-             "shows": [str(s.id) for s in e.shows]}
+             "shows": [str(s.id) for s in e.shows],
+             "schedule": [{"id": s.id, "starts_at": s.starts_at, "status": s.status}
+                          for s in sorted(e.shows, key=lambda x: x.starts_at)]}
             for e in db.scalars(select(Event).order_by(Event.created_at.desc()))]
 
 
@@ -108,7 +112,7 @@ def create_event(body: EventCreate, db: Session = Depends(get_db), admin: AdminU
 @router.post("/shows", status_code=201)
 def create_show(body: ShowCreate, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin),
                 s: Settings = Depends(get_settings)):
-    prices = body.prices or s.seat_prices
+    prices = body.prices or default_prices(db, s)
     venue = db.get(Venue, body.venue_id)
     if venue is None or db.get(Event, body.event_id) is None:
         raise HTTPException(404, "Venue atau event tidak ditemukan")

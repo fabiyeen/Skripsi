@@ -14,6 +14,7 @@ from ..models import Order, OrderStatus, Payment, PaymentStatus, Show, ShowStatu
 from ..payments import get_gateway
 from ..schemas import OrderCreate, OrderCreated, OrderOut, QrisOut, ShowDetail, ShowSummary
 from ..services import booking
+from ..services.site import site_content
 from ..services.tickets import deliver_order
 from .common import load_seats, seat_out, show_summary
 
@@ -21,12 +22,15 @@ router = APIRouter(prefix="/api", tags=["public"])
 
 
 @router.get("/config")
-def public_config(s: Settings = Depends(get_settings)):
-    """Settings the frontend needs (so business rules live only in the backend)."""
+def public_config(s: Settings = Depends(get_settings), db: Session = Depends(get_db)):
+    """Settings the frontend needs (so business rules live only in the backend).
+    Logo, tagline and hero picture can be changed by the admin in the CMS."""
+    site = site_content(db, s)
     return {
         "theater_name": s.theater_name,
-        "theater_tagline": s.theater_tagline,
-        "theater_logo_url": s.theater_logo_url,
+        "theater_tagline": site["theater_tagline"],
+        "theater_logo_url": site["theater_logo_url"],
+        "hero_image_url": site["hero_image_url"],
         "contact_whatsapp": s.contact_whatsapp,
         "contact_instagram": s.contact_instagram,
         "contact_email": s.contact_email,

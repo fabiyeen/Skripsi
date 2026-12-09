@@ -95,6 +95,34 @@ The e-ticket is saved as an `.eml` file in `backend/outbox/` (open it with any m
 app). Admin dashboard: http://localhost:3000/admin, login `admin@example.com` /
 `admin123`. Stop either terminal with Ctrl+C.
 
+## 5a. Edit shows, prices and pictures (admin "Konten" menu)
+
+Log in at http://localhost:3000/admin and open the **Konten** tab.
+
+- **Produksi**: create a production, then press **Kelola** to edit the title, the
+  synopsis and the poster (shown on the home page and on the seat-picking page),
+  add/edit/delete schedules, open them for sale, and change the price per seat class.
+- **Tampilan situs**: the big picture behind the home page title, the logo, the
+  tagline, and the default prices for new schedules.
+- **Gedung**: add a venue with a simple rectangular seat layout.
+
+Rules worth knowing:
+
+- A new price only applies to the next buyers. Orders that are already held or
+  paid keep the price they got (it is copied into the order when the seats are held).
+- A schedule or production that already has orders cannot be deleted; set its
+  status to "Ditutup" instead.
+- `SEAT_PRICES`, `THEATER_LOGO_URL` and `THEATER_TAGLINE` in `backend/.env` are now
+  only the starting values. Once you save them in Konten, the saved values win;
+  clearing them goes back to `.env`.
+- Uploaded pictures are saved in `backend/uploads/` (not in git). Back that folder
+  up together with the database. When the site is deployed, pictures should go to
+  cloud storage instead; `backend/app/storage.py` explains where to plug that in.
+
+**Updating from an older version:** `git pull`, then restart the backend. The new
+`site_settings` table is created automatically at start-up; nothing else to run and
+no new `.env` lines are needed. Existing shows and orders are kept.
+
 ## 5b. Pay with QRIS in the Midtrans sandbox (optional, no real money)
 
 The mock payment page from step 5 is enough for tests. To see a real QRIS code instead,

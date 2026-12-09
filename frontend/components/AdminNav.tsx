@@ -8,6 +8,7 @@ import { setToken } from "@/lib/api";
 
 const TABS = [
   { href: "/admin", label: "Dasbor", icon: "grid", match: (p: string) => p === "/admin" || p.startsWith("/admin/shows") },
+  { href: "/admin/cms", label: "Konten", icon: "layout", match: (p: string) => p.startsWith("/admin/cms") },
   { href: "/admin/check-in", label: "Check-in", icon: "scan", match: (p: string) => p.startsWith("/admin/check-in") },
 ];
 

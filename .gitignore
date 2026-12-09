@@ -5,6 +5,8 @@ __pycache__/
 .pytest_cache/
 backend/.env
 backend/outbox/
+# pictures uploaded in the admin CMS (back this folder up; it is not in git)
+backend/uploads/
 
 # Node / Next.js
 node_modules/

@@ -140,7 +140,7 @@ export default function AdminHome() {
               );
             })}
           </div>
-          <p className="muted tiny" style={{ marginTop: "0.9rem", marginBottom: 0 }}>Produksi, venue dan jadwal baru dibuat lewat API (<code>/docs</code> di backend); form-nya menyusul.</p>
+          <p className="muted tiny" style={{ marginTop: "0.9rem", marginBottom: 0 }}>Produksi, jadwal, harga, poster dan gedung baru diatur di menu <Link href="/admin/cms">Konten</Link>.</p>
         </section>
 
         <section className="card">

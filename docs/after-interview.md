@@ -6,7 +6,7 @@ the code. Most items are a line in `backend/.env`.
 | Question for the interview | Current assumption | Where to change it |
 |---|---|---|
 | How long should a seat be held while paying? | 10 minutes | `HOLD_MINUTES` |
-| Ticket prices and seat classes | REGULAR 50,000, VIP 100,000 | `SEAT_PRICES` (default) or `prices` when creating a show |
+| Ticket prices and seat classes | REGULAR 50,000, VIP 100,000 | Admin > Konten (per schedule, and defaults for new ones). `SEAT_PRICES` is only the starting default |
 | Max tickets per buyer | 6 | `MAX_SEATS_PER_ORDER` |
 | What buyer data do they need? | name, email, WhatsApp | `BUYER_PHONE_REQUIRED`, `FORM_EXTRA_FIELDS` (extra questions appear on the form, in the dashboard and in the CSV automatically) |
 | Venue layout | 8 rows x 12 seats, rows A-B VIP (demo) | `POST /api/admin/venues`, or edit `app/seed.py`. Irregular layouts: add rows to the `seats` table |

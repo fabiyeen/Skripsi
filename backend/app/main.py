@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
@@ -12,7 +13,7 @@ from .auth import hash_password
 from .config import get_settings
 from .db import Base, SessionLocal, engine
 from .models import AdminRole, AdminUser
-from .routers import admin, payments, public
+from .routers import admin, cms, payments, public
 from .payments import get_gateway
 from .services.booking import BookingError, check_payment, expire_holds, pending_payment_refs
 from .services.tickets import deliver_order
@@ -110,7 +111,15 @@ def health():
     return {"ok": True}
 
 
+# Uploaded pictures (posters, hero, logo). Cloud storage would serve its own URLs.
+if get_settings().storage_backend == "local":
+    from pathlib import Path
+
+    Path(get_settings().upload_dir).mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=get_settings().upload_dir), name="uploads")
+
 app.include_router(public.router)
 app.include_router(payments.router)
 app.include_router(admin.auth_router)
 app.include_router(admin.router)
+app.include_router(cms.router)

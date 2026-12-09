@@ -21,5 +21,5 @@ because most buyers arrive from Instagram on a phone. Screenshots: `docs/design/
   e-ticket email.
 - Logo: put the file in `public/brand/` (see the README there). Without it, the site shows the
   first letter of the name in a gold circle.
-- Poster: set `events.poster_url`. Without it, a stand-in poster (curtain + gold title) is drawn.
+- Poster: upload it in Admin > Konten > Kelola. Without one, a stand-in poster (curtain + gold title) is drawn.
 - Prices, hold time and max seats are still read from the backend; nothing is hard-coded here.

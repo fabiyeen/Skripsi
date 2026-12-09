@@ -18,6 +18,7 @@ export default function ShowBooking({ showId }: { showId: string }) {
   const [extra, setExtra] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [synopsisOpen, setSynopsisOpen] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -55,6 +56,7 @@ export default function ShowBooking({ showId }: { showId: string }) {
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const longSynopsis = (show?.event_description?.length ?? 0) > 220 || (show?.event_description?.split("\n").length ?? 0) > 3;
   const chosen = (show?.seats.filter((s) => selected.has(s.id)) ?? []).sort((a, b) => a.label.localeCompare(b.label, "id", { numeric: true }));
   const total = chosen.reduce((sum, s) => sum + Number(s.price), 0);
   const byClass = chosen.reduce<Record<string, { n: number; sum: number }>>((m, s) => {
@@ -135,18 +137,29 @@ export default function ShowBooking({ showId }: { showId: string }) {
   return (
     <div className="container page has-mobile-bar" ref={topRef} style={{ scrollMarginTop: 80 }}>
       <Link href="/#jadwal" className="backlink"><Icon name="back" size={15} /> Semua jadwal</Link>
-      <div className="show-head">
-        <Poster title={show.event_title} url={show.poster_url} small />
+      {/* production info: poster + synopsis, both edited in Admin > Konten */}
+      <section className="card synopsis">
+        <Poster title={show.event_title} url={show.poster_url} brand={config?.theater_name} date={show.starts_at} small />
         <div>
           <div className="eyebrow">Pesan tiket</div>
-          <h1>{show.event_title}</h1>
-          <div className="meta">
+          <h1 style={{ fontSize: "clamp(1.5rem, 5vw, 2.2rem)", margin: "0.1rem 0 0.4rem" }}>{show.event_title}</h1>
+          <div className="meta show-meta">
             <span><Icon name="calendar" size={13} />{longDate(show.starts_at)}</span>
             <span><Icon name="clock" size={13} />{timeOnly(show.starts_at)}</span>
             <span><Icon name="pin" size={13} />{show.venue_name}</span>
           </div>
         </div>
-      </div>
+        {show.event_description && (
+          <div className="syn-text">
+            <p className={longSynopsis && !synopsisOpen ? "clamp" : ""}>{show.event_description}</p>
+            {longSynopsis && (
+                <button type="button" className="ghost sm" style={{ marginTop: "0.2rem" }} onClick={() => setSynopsisOpen(!synopsisOpen)}>
+                  {synopsisOpen ? "Tutup sinopsis" : "Baca sinopsis lengkap"}
+                </button>
+              )}
+          </div>
+        )}
+      </section>
 
       <Stepper current={step === "seats" ? 0 : 1} />
       {error && <div className="alert error" role="alert">{error}</div>}

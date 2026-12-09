@@ -30,7 +30,8 @@ class Settings(BaseSettings):
     theater_name: str = "Teater Rintisan"
     hold_minutes: int = 10
     max_seats_per_order: int = 6
-    # Default price per seat class, used when generating show_seats for a new show.
+    # Default price per seat class for new shows. Only the starting value: once the admin
+    # saves default prices in the CMS (Konten > Tampilan situs), those win.
     seat_prices: dict[str, Decimal] = {"REGULAR": Decimal("50000"), "VIP": Decimal("100000")}
     currency: str = "IDR"
     buyer_phone_required: bool = True
@@ -48,6 +49,13 @@ class Settings(BaseSettings):
     contact_whatsapp: str = ""  # international format without +, e.g. 6281234567890
     contact_instagram: str = ""  # handle without @
     contact_email: str = ""
+
+    # --- uploaded pictures (posters, hero, logo) ---
+    # "local" = save in upload_dir, served by the backend at /uploads/. See app/storage.py
+    # for how to add cloud storage when deploying.
+    storage_backend: str = "local"
+    upload_dir: str = "uploads"
+    upload_max_mb: int = 8
 
     # --- payment gateway ---
     # "mock" = built-in fake payment page for demos/tests; "midtrans" = Midtrans.
