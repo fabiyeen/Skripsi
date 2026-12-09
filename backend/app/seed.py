@@ -8,6 +8,7 @@ from sqlalchemy import select
 from .config import get_settings
 from .db import SessionLocal
 from .main import init_db
+from .services.site import default_prices
 from .models import AdminUser, Event, Seat, Show, ShowSeat, ShowStatus, Venue
 
 
@@ -32,13 +33,14 @@ def main() -> None:
                       created_by=admin.id if admin else None)
         db.add(event)
         db.flush()
+        prices = default_prices(db, s)
         base = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(days=14)
         for d in (0, 1):
             show = Show(event=event, venue=venue, starts_at=base + timedelta(days=d), status=ShowStatus.ON_SALE)
             db.add(show)
             db.flush()
             for seat in venue.seats:
-                db.add(ShowSeat(show_id=show.id, seat_id=seat.id, price=s.seat_prices[seat.seat_class]))
+                db.add(ShowSeat(show_id=show.id, seat_id=seat.id, price=prices[seat.seat_class]))
         db.commit()
         print(f"Seeded venue, event and 2 shows. Admin login: {s.bootstrap_admin_email} / (BOOTSTRAP_ADMIN_PASSWORD)")
 

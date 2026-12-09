@@ -5,6 +5,8 @@ Additions beyond the ERD, all for the thesis metrics or admin work:
 - orders status REFUND_REQUIRED (late payment whose seats were already resold)
 - tickets.issued_at / notifications.sent_at + payments.settled_at give metric 1
 - audit_logs and admin_time_entries give metric 2 (admin hours per production)
+- site_settings: website content the admin edits in the CMS (hero picture, logo,
+  default seat prices). Empty = fall back to the value in backend/.env
 """
 
 import uuid
@@ -291,3 +293,13 @@ class AdminTimeEntry(Base):
     note: Mapped[str | None] = mapped_column(Text)
     worked_on: Mapped[datetime] = mapped_column(TS, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class SiteSetting(Base):
+    """Key/value store for website content edited in the admin CMS. A missing key
+    means "use the default from backend/.env" (see services/site.py)."""
+
+    __tablename__ = "site_settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict | list | str | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow, onupdate=utcnow)

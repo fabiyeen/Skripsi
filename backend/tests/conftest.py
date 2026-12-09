@@ -6,6 +6,7 @@ os.environ["RUN_BACKGROUND_JOBS"] = "false"
 os.environ["PAYMENT_GATEWAY"] = "mock"
 os.environ["EMAIL_BACKEND"] = "console"
 os.environ["EMAIL_OUTBOX_DIR"] = tempfile.mkdtemp(prefix="outbox-")
+os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="uploads-")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

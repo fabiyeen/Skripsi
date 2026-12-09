@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import Poster from "@/components/Poster";
-import { api, dayNum, longDate, monthShort, rupiah, timeOnly, weekday, type ShowSummary } from "@/lib/api";
+import { api, mediaUrl, dayNum, longDate, monthShort, rupiah, timeOnly, weekday, type ShowSummary } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 
 export default function Home() {
@@ -24,14 +24,18 @@ export default function Home() {
   return (
     <>
       {/* ---------- hero ---------- */}
-      <section className="curtain with-floor hero">
+      <section className={`curtain with-floor hero${config?.hero_image_url ? " has-photo" : ""}`}
+        style={config?.hero_image_url ? {
+          // picture from Konten > Tampilan situs, under a dark wash so the text stays readable
+          backgroundImage: `linear-gradient(90deg, rgba(8,7,5,0.9) 0%, rgba(8,7,5,0.62) 55%, rgba(8,7,5,0.4) 100%), url("${mediaUrl(config.hero_image_url)}")`,
+        } : undefined}>
         <div className="container hero-grid">
           <div>
             <div className="eyebrow">{config?.theater_name ?? " "} mempersembahkan</div>
             {featured ? (
               <>
                 <h1 className="gold-text">{featured.event_title}</h1>
-                {featured.event_description && <p className="lede">{featured.event_description}</p>}
+                {featured.event_description && <p className="lede clamp">{featured.event_description}</p>}
                 <div className="hero-meta">
                   <span className="chip"><Icon name="calendar" size={14} />
                     {featuredShows.length > 1 ? `${featuredShows.length} jadwal, mulai ${longDate(featured.starts_at)}` : longDate(featured.starts_at)}

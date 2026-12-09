@@ -1,8 +1,12 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 
 from pydantic import BaseModel, EmailStr, Field
+
+# A seat price set by the admin (rupiah). Must be > 0: gateways reject free orders.
+Price = Annotated[Decimal, Field(gt=0, le=100_000_000, decimal_places=2)]
 
 
 class BuyerIn(BaseModel):
@@ -115,9 +119,17 @@ class VenueCreate(BaseModel):
 
 
 class EventCreate(BaseModel):
-    title: str
-    description: str | None = None
-    poster_url: str | None = None
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=5000)  # the synopsis
+    poster_url: str | None = Field(None, max_length=500)
+
+
+class EventUpdate(BaseModel):
+    """Only the fields sent are changed. poster_url "" or null removes the poster."""
+
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=5000)
+    poster_url: str | None = Field(None, max_length=500)
 
 
 class ShowCreate(BaseModel):
@@ -126,8 +138,49 @@ class ShowCreate(BaseModel):
     starts_at: datetime
     sales_open_at: datetime | None = None
     sales_close_at: datetime | None = None
-    # Price per seat class; defaults to SEAT_PRICES from config.
-    prices: dict[str, Decimal] | None = None
+    # Price per seat class; defaults to the CMS default prices (or SEAT_PRICES in .env).
+    prices: dict[str, Price] | None = None
+
+
+class ShowUpdate(BaseModel):
+    """Only the fields sent are changed. The venue cannot change (seats already exist)."""
+
+    starts_at: datetime | None = None
+    sales_open_at: datetime | None = None
+    sales_close_at: datetime | None = None
+
+
+class PricesIn(BaseModel):
+    prices: dict[str, Price]
+
+
+class ClassPrice(BaseModel):
+    seat_class: str
+    price: Decimal
+    seats: int
+    sold_or_held: int
+
+
+class AdminShowDetail(BaseModel):
+    id: uuid.UUID
+    event_id: uuid.UUID
+    venue_id: uuid.UUID
+    venue_name: str
+    starts_at: datetime
+    sales_open_at: datetime | None
+    sales_close_at: datetime | None
+    status: str
+    order_count: int
+    prices: list[ClassPrice]
+
+
+class SiteIn(BaseModel):
+    """Only the fields sent are changed; "" or null = back to the .env default."""
+
+    hero_image_url: str | None = Field(None, max_length=500)
+    theater_logo_url: str | None = Field(None, max_length=500)
+    theater_tagline: str | None = Field(None, max_length=200)
+    default_seat_prices: dict[str, Price] | None = None
 
 
 class ShowStatusIn(BaseModel):

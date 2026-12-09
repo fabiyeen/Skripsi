@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { mediaUrl } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 
 /** Logo slot + wordmark. Shows THEATER_LOGO_URL when set, otherwise the
@@ -9,7 +10,7 @@ export function BrandMark({ name, logo }: { name?: string; logo?: string }) {
   return (
     <span className="brand-mark" aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element -- logo path comes from backend settings */}
-      {logo ? <img src={logo} alt="" /> : (name?.trim()[0] ?? "·")}
+      {logo ? <img src={mediaUrl(logo)} alt="" /> : (name?.trim()[0] ?? "·")}
     </span>
   );
 }
