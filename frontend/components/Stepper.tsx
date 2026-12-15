@@ -2,15 +2,15 @@ const STEPS = ["Pilih kursi", "Data pemesan", "Pembayaran", "E-tiket"];
 
 export default function Stepper({ current }: { current: number }) {
   return (
-    <div className="stepper" aria-label={`Langkah ${current + 1} dari ${STEPS.length}`}>
+    <ol className="stepper" aria-label={`Langkah ${current + 1} dari ${STEPS.length}: ${STEPS[current]}`}>
       {STEPS.map((s, i) => (
-        <span key={s} style={{ display: "contents" }}>
-          {i > 0 && <span className="bar" />}
-          <span className={`s${i === current ? " on" : i < current ? " done" : ""}`}>
-            <i>{i < current ? "✓" : i + 1}</i><span className="lbl">{s}</span>
+        <li key={s} style={{ display: "contents" }}>
+          {i > 0 && <span className="bar" aria-hidden="true" />}
+          <span className={`s${i === current ? " on" : i < current ? " done" : ""}`} aria-current={i === current ? "step" : undefined}>
+            <i aria-hidden="true">{i < current ? "✓" : i + 1}</i><span className="lbl">{s}{i < current ? " (selesai)" : ""}</span>
           </span>
-        </span>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }

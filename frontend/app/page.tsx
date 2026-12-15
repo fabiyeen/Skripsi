@@ -64,7 +64,7 @@ export default function Home() {
           </div>
           <div className="hero-poster">
             {featured ? (
-              <Poster title={featured.event_title} url={featured.poster_url} brand={config?.theater_name} date={featured.starts_at} />
+              <Poster title={featured.event_title} url={featured.poster_url} brand={config?.theater_name} date={featured.starts_at} priority />
             ) : (
               <div className="poster skeleton" />
             )}
