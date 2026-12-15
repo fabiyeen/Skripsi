@@ -8,6 +8,7 @@ import SeatMap from "@/components/SeatMap";
 import Stepper from "@/components/Stepper";
 import { api, ApiError, longDate, rupiah, timeOnly, type OrderCreated, type Seat, type ShowDetail } from "@/lib/api";
 import { useConfig } from "@/lib/config";
+import { useLiveSeats, type SeatUpdate } from "@/lib/useLiveSeats";
 
 export default function ShowBooking({ showId }: { showId: string }) {
   const config = useConfig();
@@ -21,6 +22,9 @@ export default function ShowBooking({ showId }: { showId: string }) {
   const [synopsisOpen, setSynopsisOpen] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
 
+  const [flash, setFlash] = useState<Set<string>>(new Set());
+  const [announce, setAnnounce] = useState("");
+
   const load = useCallback(() => {
     api<ShowDetail>(`/api/shows/${showId}`).then((data) => {
       setShow(data);
@@ -33,11 +37,33 @@ export default function ShowBooking({ showId }: { showId: string }) {
     }).catch((e) => setError(e.message));
   }, [showId]);
 
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 10000); // keep availability fresh
-    return () => clearInterval(t);
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
+
+  // Live seat map: the backend pushes status changes (Server-Sent Events), so a seat
+  // someone else just took turns "sedang dipesan" here within about a second.
+  const applyLive = (u: SeatUpdate) => {
+    if (!show) return;
+    const changed = show.seats.filter((s) => u.seats[s.id] && u.seats[s.id] !== s.status);
+    if (changed.length === 0) return;
+    const seats = show.seats.map((s) => (u.seats[s.id] ? { ...s, status: u.seats[s.id] } : s));
+    const count = (st: string) => seats.filter((s) => s.status === st).length;
+    setShow({ ...show, seats, available: count("AVAILABLE"), held: count("HELD"), booked: count("BOOKED") });
+    setFlash(new Set(changed.map((s) => s.id)));
+    setTimeout(() => setFlash(new Set()), 1700);
+
+    const lost = changed.filter((s) => selected.has(s.id) && u.seats[s.id] !== "AVAILABLE");
+    if (lost.length) {
+      const next = new Set([...selected].filter((id) => !lost.some((s) => s.id === id)));
+      setSelected(next);
+      setError(`Kursi ${lost.map((s) => s.label).join(", ")} baru saja dipesan orang lain. Silakan pilih kursi lain.`);
+      if (next.size === 0 && step === "details") setStep("seats");
+    } else if (!u.full) {
+      const taken = changed.filter((s) => u.seats[s.id] !== "AVAILABLE").map((s) => s.label);
+      const freed = changed.filter((s) => u.seats[s.id] === "AVAILABLE").map((s) => s.label);
+      setAnnounce([taken.length && `Kursi ${taken.join(", ")} baru saja dipesan.`, freed.length && `Kursi ${freed.join(", ")} kembali tersedia.`].filter(Boolean).join(" "));
+    }
+  };
+  const live = useLiveSeats(show ? showId : null, applyLive, load);
 
   const toggle = (s: Seat) => {
     setError("");
@@ -162,7 +188,7 @@ export default function ShowBooking({ showId }: { showId: string }) {
       </section>
 
       <Stepper current={step === "seats" ? 0 : 1} />
-      {error && <div className="alert error" role="alert">{error}</div>}
+      {error && step === "details" && <div className="alert error" role="alert">{error}</div>}
 
       <div className="booking">
         {step === "seats" ? (
@@ -172,7 +198,9 @@ export default function ShowBooking({ showId }: { showId: string }) {
               <span className="spacer" />
               <span className="muted small">{show.available} kursi tersedia</span>
             </div>
-            <SeatMap seats={show.seats} selected={selected} onSeatClick={toggle} />
+            {error && <div className="alert error" role="alert">{error}</div>}
+            <SeatMap seats={show.seats} selected={selected} onSeatClick={toggle} flash={flash} live={live} />
+            <p className="sr-only" aria-live="polite">{announce}</p>
           </section>
         ) : (
           <form className="card" id="buyer-form" onSubmit={submit}>

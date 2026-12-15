@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CountdownRing } from "@/components/Countdown";
 import Icon from "@/components/Icon";
 import Stepper from "@/components/Stepper";
 import { API_URL, api, dateTime, longDate, rupiah, timeOnly, type Order, type OrderCreated } from "@/lib/api";
 import { useConfig } from "@/lib/config";
+import { useVisibleInterval } from "@/lib/useLiveSeats";
 
 // Midtrans sandbox QRIS simulator (accounts made after 4 Nov 2024; older ones use /qris/index).
 const QRIS_SIMULATOR = "https://simulator.sandbox.midtrans.com/v2/qris/index";
@@ -34,12 +35,19 @@ export default function OrderStatus({ code }: { code: string }) {
   }, [code]);
 
   const waiting = !order || order.status === "PENDING_PAYMENT";
+  useEffect(() => { load(); }, [load]);
+  // Poll until payment is detected. Paused while the tab is hidden (the buyer is in
+  // their e-wallet app) and checked straight away when they come back to this page.
+  useVisibleInterval(load, 3000, waiting);
+
+  // The status changed while the page was open (e.g. paid): play the ticket reveal once.
+  const [justPaid, setJustPaid] = useState(false);
+  const prevStatus = useRef<string | null>(null);
   useEffect(() => {
-    load();
-    if (!waiting) return;
-    const t = setInterval(load, 3000); // poll until payment is detected
-    return () => clearInterval(t);
-  }, [load, waiting]);
+    if (!order) return;
+    if (prevStatus.current === "PENDING_PAYMENT" && order.status === "PAID") setJustPaid(true);
+    prevStatus.current = order.status;
+  }, [order]);
 
   async function retry() {
     setError("");
@@ -56,6 +64,31 @@ export default function OrderStatus({ code }: { code: string }) {
       setQrCopied(true);
       setTimeout(() => setQrCopied(false), 1500);
     });
+  }
+
+  // Paying from the same phone: the buyer can't scan their own screen, so offer to save
+  // (or share) the QR picture, then pick it from the gallery in the e-wallet app.
+  const [saved, setSaved] = useState("");
+  async function saveQr() {
+    if (!order?.qris) return;
+    try {
+      const blob = await (await fetch(`${API_URL}${order.qris.image_path}`)).blob();
+      const file = new File([blob], `QRIS-${order.order_code}.png`, { type: blob.type || "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: `QRIS ${order.order_code}` });
+        setSaved("Pilih \u201cSimpan gambar\u201d, lalu buka aplikasi pembayaran Anda.");
+      } else {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = file.name;
+        a.click();
+        URL.revokeObjectURL(url);
+        setSaved("Gambar QR tersimpan. Buka aplikasi pembayaran, pilih Scan, lalu ambil dari galeri.");
+      }
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setSaved("Gambar belum bisa disimpan. Tekan lama gambar QR lalu pilih Simpan.");
+    }
   }
 
   function copy() {
@@ -94,16 +127,18 @@ export default function OrderStatus({ code }: { code: string }) {
           ) : (
             <div className={`status-icon ${st.tone}`}><Icon name={st.icon} size={30} /></div>
           )}
-          <h2 style={{ marginBottom: "0.3rem" }}>{st.title}</h2>
-          <p className="muted" style={{ maxWidth: 440, margin: "0 auto" }}>{st.text}</p>
+          <div role="status" aria-live="polite">
+            <h2 style={{ marginBottom: "0.3rem" }}>{st.title}</h2>
+            <p className="muted" style={{ maxWidth: 440, margin: "0 auto" }}>{st.text}</p>
+          </div>
           {pending && order.qris && (
             <div className="qris">
-              <div className="eyebrow">Bayar dengan QRIS</div>
+              <div className="qris-amount"><span className="muted small">Total bayar</span><b>{rupiah(order.total_amount)}</b></div>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`${API_URL}${order.qris.image_path}`} alt={`QRIS untuk pesanan ${order.order_code}`} width={240} height={240} />
-              <p className="small muted" style={{ margin: 0 }}>
-                Scan dengan aplikasi e-wallet atau m-banking apa pun. Total <b>{rupiah(order.total_amount)}</b>.
-              </p>
+              <img src={`${API_URL}${order.qris.image_path}`} alt={`Kode QRIS untuk pesanan ${order.order_code}, total ${rupiah(order.total_amount)}`} width={240} height={240} />
+              <p className="small muted" style={{ margin: 0 }}>Scan dengan aplikasi e-wallet atau m-banking apa pun (GoPay, OVO, DANA, ShopeePay, BCA, dll).</p>
+              <button type="button" className="secondary sm" onClick={saveQr}><Icon name="download" size={14} /> Simpan gambar QR</button>
+              <p className="tiny muted" style={{ margin: 0 }} aria-live="polite">{saved || "Bayar dari HP ini? Simpan gambar QR, lalu di aplikasi pembayaran pilih Scan \u2192 ambil dari galeri."}</p>
               {config?.payment_sandbox && order.qris.gateway_image_url && (
                 <div className="notice" style={{ textAlign: "left" }}>
                   <Icon name="info" size={15} />
@@ -143,7 +178,7 @@ export default function OrderStatus({ code }: { code: string }) {
         <p className="small muted" style={{ marginTop: 0 }}>Simpan kode ini. Anda bisa membuka halaman ini lagi lewat menu &quot;Cek pesanan&quot;.</p>
 
         {paid ? (
-          <div style={{ marginTop: "1rem" }}>
+          <div style={{ marginTop: "1rem" }} className={justPaid ? "tickets-reveal" : undefined}>
             {order.seats.map((seat) => (
               <div className="ticket" key={seat}>
                 <div className="main">

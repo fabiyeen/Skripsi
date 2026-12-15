@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Inter, Oswald } from "next/font/google";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { API_URL } from "@/lib/api";
 import "./globals.css";
 
 // Serif for headings (like the wordmark on the posters), a condensed face for
@@ -19,9 +20,15 @@ export const viewport: Viewport = { themeColor: "#0b0a08", width: "device-width"
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${serif.variable} ${display.variable} ${sans.variable}`}>
+      <head>
+        {/* every page fetches from the backend first thing: open that connection early (helps most on phones) */}
+        <link rel="preconnect" href={new URL(API_URL).origin} crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href={new URL(API_URL).origin} />
+      </head>
       <body>
+        <a href="#konten" className="skip-link">Lewati ke konten</a>
         <SiteHeader />
-        <main>{children}</main>
+        <main id="konten" tabIndex={-1}>{children}</main>
         <SiteFooter />
       </body>
     </html>

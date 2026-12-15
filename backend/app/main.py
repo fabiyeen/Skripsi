@@ -13,7 +13,7 @@ from .auth import hash_password, verify_password
 from .config import get_settings, is_production, production_problems
 from .db import Base, SessionLocal, engine
 from .models import AdminRole, AdminUser
-from .routers import admin, cms, payments, public
+from .routers import admin, cms, live, payments, public
 from .payments import get_gateway
 from .services.booking import BookingError, check_payment, expire_holds, pending_payment_refs
 from .services.tickets import deliver_order
@@ -156,6 +156,7 @@ if get_settings().storage_backend == "local":
     app.mount("/uploads", StaticFiles(directory=get_settings().upload_dir), name="uploads")
 
 app.include_router(public.router)
+app.include_router(live.router)
 app.include_router(payments.router)
 app.include_router(admin.auth_router)
 app.include_router(admin.router)

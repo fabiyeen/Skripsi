@@ -6,6 +6,7 @@ import AdminNav from "@/components/AdminNav";
 import Icon from "@/components/Icon";
 import { api, dateTime, longDate, timeOnly, type ShowSummary } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
+import { useVisibleInterval } from "@/lib/useLiveSeats";
 
 interface Metrics {
   processing_time: { count: number; mean: number | null; p50: number | null; p95: number | null; max: number | null; under_5s_pct: number | null };
@@ -39,12 +40,12 @@ export default function AdminHome() {
     if (s.length) setEventId((cur) => cur || s[0].event_id);
   }), []);
 
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   useEffect(() => {
-    if (!ready) return;
-    loadShows();
-    const t = setInterval(loadShows, 15000);
-    return () => clearInterval(t);
+    if (ready) loadShows().then(() => setUpdatedAt(new Date()));
   }, [ready, loadShows]);
+  // refresh every 10 s while the tab is open; paused in the background
+  useVisibleInterval(() => loadShows().then(() => setUpdatedAt(new Date())), 10000, ready);
 
   const loadMetrics = (ev: string) => {
     api<Metrics>(`/api/admin/metrics?event_id=${ev}`, { admin: true }).then(setMetrics);
@@ -90,7 +91,8 @@ export default function AdminHome() {
             <h1>Ringkasan penjualan</h1>
           </div>
           <span className="spacer" />
-          <span className="muted small">Diperbarui otomatis</span>
+          <span className="live-badge live" title="Angka diperbarui sendiri tiap 10 detik"><i aria-hidden="true" />
+            {updatedAt ? `Diperbarui ${updatedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "Memuat…"}</span>
         </div>
 
         <div className="stats">

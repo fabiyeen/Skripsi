@@ -5,6 +5,28 @@ import { useRef, useState } from "react";
 import Icon from "./Icon";
 import { mediaUrl, uploadImage } from "@/lib/api";
 
+const MAX_SIDE = 2000; // same limit the backend applies; shrinking first makes phone uploads fast
+
+/** Scale big photos down in the browser before uploading: a 12 MP phone photo (5-8 MB)
+ * becomes ~400 KB, so the upload takes seconds on mobile data instead of a minute and
+ * doesn't hit the 8 MB limit. PNG (logos with transparency) and small files are sent as they are. */
+async function shrink(file: File): Promise<File> {
+  if (file.type === "image/png" || file.size < 600 * 1024 || typeof createImageBitmap === "undefined") return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.86));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }) : file;
+  } catch {
+    return file; // the backend scales it down anyway
+  }
+}
+
 /** Upload / replace / remove one picture. Calls onChange with the new URL (or null);
  * the parent saves it. `shape` only changes the preview frame. */
 export default function ImagePicker({ value, onChange, shape = "poster", hint }: {
@@ -22,7 +44,7 @@ export default function ImagePicker({ value, onChange, shape = "poster", hint }:
     setBusy(true);
     setError("");
     try {
-      onChange(await uploadImage(file));
+      onChange(await uploadImage(await shrink(file)));
     } catch (e) {
       setError((e as Error).message);
     } finally {

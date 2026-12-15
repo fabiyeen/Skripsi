@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AdminNav from "@/components/AdminNav";
 import Icon from "@/components/Icon";
 import SeatMap from "@/components/SeatMap";
 import { api, API_URL, dateTime, getToken, longDate, rupiah, timeOnly, type AdminOrder, type AdminSeat, type ShowSummary } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
+import { useLiveSeats } from "@/lib/useLiveSeats";
 
 const STATUSES: Record<string, string> = {
   "": "Semua status", PAID: "Lunas", PENDING_PAYMENT: "Menunggu bayar", EXPIRED: "Kedaluwarsa",
@@ -33,9 +34,16 @@ export default function AdminShow({ showId }: { showId: string }) {
     if (!ready) return;
     api<ShowSummary[]>("/api/admin/shows", { admin: true }).then((all) => setShow(all.find((s) => s.id === showId) ?? null));
     load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
   }, [ready, load, showId]);
+
+  // Live: when any seat changes (someone holds, pays, or a hold runs out), reload the
+  // seats and orders, so the committee sees sales come in during the demo/on the day.
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const live = useLiveSeats(ready ? showId : null, (u) => {
+    if (u.full && seats.length === 0) return; // first snapshot: load() is already running
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    reloadTimer.current = setTimeout(load, 300); // a burst of changes = one reload
+  }, load);
 
   async function downloadCsv() {
     const res = await fetch(`${API_URL}/api/admin/shows/${showId}/orders.csv`, { headers: { Authorization: `Bearer ${getToken()}` } });
@@ -47,19 +55,36 @@ export default function AdminShow({ showId }: { showId: string }) {
     URL.revokeObjectURL(url);
   }
 
-  async function act(o: AdminOrder, action: "cancel" | "resend-ticket") {
-    if (action === "cancel") {
-      const reason = window.prompt(`Batalkan ${o.order_code}? Kursi akan dilepas. Alasan:`);
-      if (reason === null) return;
-      await api(`/api/admin/orders/${o.id}/cancel`, { method: "POST", admin: true, body: JSON.stringify({ reason }) });
-      setMsg(`${o.order_code} dibatalkan. Refund dilakukan manual.`);
-    } else {
-      await api(`/api/admin/orders/${o.id}/resend-ticket`, { method: "POST", admin: true });
-      setMsg(`E-tiket ${o.order_code} dikirim ulang.`);
-    }
-    load();
-  }
+  // Cancelling asks for a reason in an in-page dialog (window.prompt is easy to miss on phones).
+  const [cancelling, setCancelling] = useState<AdminOrder | null>(null);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, alertError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (cancelling) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [cancelling]);
 
+  async function act(o: AdminOrder, action: "cancel" | "resend-ticket") {
+    setBusy(true);
+    try {
+      if (action === "cancel") {
+        await api(`/api/admin/orders/${o.id}/cancel`, { method: "POST", admin: true, body: JSON.stringify({ reason }) });
+        setMsg(`${o.order_code} dibatalkan. Kursi sudah dilepas; refund dilakukan manual.`);
+        setCancelling(null);
+      } else {
+        await api(`/api/admin/orders/${o.id}/resend-ticket`, { method: "POST", admin: true });
+        setMsg(`E-tiket ${o.order_code} dikirim ulang ke ${o.buyer_email}.`);
+      }
+      load();
+    } catch (e) {
+      setMsg("");
+      alertError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!ready) return null;
   const picked = seats.find((s) => s.id === pickedId) ?? null;
   const booked = seats.filter((s) => s.status === "BOOKED").length;
@@ -92,12 +117,13 @@ export default function AdminShow({ showId }: { showId: string }) {
           <div className="stat-card"><div className="k">Pesanan</div><div className="v">{orders.length}</div><div className="s">{STATUSES[filter]}</div></div>
         </div>
 
-        {msg && <div className="alert ok">{msg}</div>}
+        {msg && <div className="alert ok" role="status">{msg}</div>}
+        {err && !cancelling && <div className="alert error" role="alert">{err}</div>}
 
         <div className="booking">
           <section className="card seatmap-wrap">
-            <div className="card-title"><h3>Peta kursi</h3><span className="spacer" /><span className="muted tiny">Diperbarui tiap 10 detik</span></div>
-            <SeatMap seats={seats} admin onSeatClick={(s) => setPickedId(s.id)} checkedIn={(s) => s.checked_in} pickedId={pickedId ?? undefined} />
+            <div className="card-title"><h3>Peta kursi</h3><span className="spacer" /></div>
+            <SeatMap live={live} seats={seats} admin onSeatClick={(s) => setPickedId(s.id)} checkedIn={(s) => s.checked_in} pickedId={pickedId ?? undefined} />
           </section>
           <aside className="card summary seat-detail">
             <div className="eyebrow">Detail kursi</div>
@@ -158,8 +184,8 @@ export default function AdminShow({ showId }: { showId: string }) {
                       <td data-label="Tiket" className="small">{dateTime(o.ticket_sent_at)}</td>
                       <td data-label="">
                         <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
-                          {o.status === "PAID" && <button className="secondary sm" onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}
-                          {["PAID", "PENDING_PAYMENT", "REFUND_REQUIRED"].includes(o.status) && <button className="danger sm" onClick={() => act(o, "cancel")}>Batalkan</button>}
+                          {o.status === "PAID" && <button className="secondary sm" disabled={busy} onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}
+                          {["PAID", "PENDING_PAYMENT", "REFUND_REQUIRED"].includes(o.status) && <button className="danger sm" onClick={() => { setReason(""); alertError(""); setCancelling(o); }}>Batalkan</button>}
                         </div>
                       </td>
                     </tr>
@@ -170,6 +196,26 @@ export default function AdminShow({ showId }: { showId: string }) {
           )}
         </section>
       </div>
+
+      <dialog ref={dialog} className="modal" onClose={() => setCancelling(null)} aria-labelledby="cancel-title">
+        {cancelling && (
+          <form method="dialog" onSubmit={(e) => { e.preventDefault(); act(cancelling, "cancel"); }}>
+            <h3 id="cancel-title">Batalkan pesanan {cancelling.order_code}?</h3>
+            <p className="muted small">
+              {cancelling.buyer_name} · kursi {cancelling.seats.join(", ")}. Kursinya langsung dilepas dan bisa dibeli orang lain.
+              {cancelling.status === "PAID" && " Pesanan ini sudah dibayar: kembalikan uangnya secara manual."}
+            </p>
+            <label>Alasan (dicatat di log)
+              <input autoFocus required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="mis. pembeli minta batal" />
+            </label>
+            {err && <div className="alert error" role="alert">{err}</div>}
+            <div className="form-actions" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="secondary" onClick={() => setCancelling(null)}>Jangan batalkan</button>
+              <button type="submit" className="danger" disabled={busy}>{busy ? "Membatalkan…" : "Batalkan pesanan"}</button>
+            </div>
+          </form>
+        )}
+      </dialog>
     </>
   );
 }
