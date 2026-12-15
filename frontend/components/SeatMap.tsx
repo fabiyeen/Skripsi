@@ -59,6 +59,14 @@ function nearest<S extends Seat>(seats: S[], from: S, key: string): S | undefine
 export default function SeatMap<S extends Seat>({ seats, layout, selected, onSeatClick, admin, checkedIn, pickedId, flash, live, preview }: Props<S>) {
   const [zoom, setZoom] = useState(false);
   const [boxW, setBoxW] = useState(0);
+  // The map may use at most this much of the screen height when not zoomed, so a
+  // deep hall (many rows) shrinks to fit instead of being cut off at the bottom.
+  const [maxH, setMaxH] = useState(() => (typeof window === "undefined" ? 0 : window.innerHeight * 0.72));
+  useEffect(() => {
+    const onResize = () => setMaxH(window.innerHeight * 0.72);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const scroller = useRef<HTMLDivElement>(null);
   const vb = viewBoxOf(seats, layout);
 
@@ -76,8 +84,9 @@ export default function SeatMap<S extends Seat>({ seats, layout, selected, onSea
     if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
   }, [zoom]);
 
-  // Fit to the box, but never blow a small hall up past 1.5x on a wide screen.
-  const fitW = Math.min(boxW || vb.w, vb.w * 1.5);
+  // Fit the whole hall on screen: as wide as the box, as tall as maxH, and never a
+  // small hall blown up past 1.5x on a wide screen.
+  const fitW = Math.max(160, Math.min(boxW || vb.w, vb.w * 1.5, maxH ? (maxH * vb.w) / vb.h : Infinity));
   const width = zoom ? Math.max(vb.w * 1.25, fitW * 1.8) : fitW;
   // offer zoom only when it would make the seats noticeably bigger
   const canZoom = zoom || fitW < vb.w * 1.1;
