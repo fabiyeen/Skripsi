@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import Settings
@@ -86,6 +86,21 @@ def _validate_buyer(buyer: BuyerInput, settings: Settings) -> None:
         raise BookingError(f"Kolom tidak dikenal: {', '.join(sorted(unknown))}", 422)
 
 
+def _check_active_orders(db: Session, settings: Settings, email: str, t: datetime) -> None:
+    """One buyer (email) may only have a few unpaid holds at once, so nobody can block
+    many seats by ordering again and again without paying."""
+    limit = settings.max_active_orders_per_email
+    if limit <= 0:
+        return
+    active = db.scalar(
+        select(func.count()).select_from(Order).join(Buyer, Buyer.id == Order.buyer_id)
+        .where(Buyer.email == email.strip().lower(), Order.status == OrderStatus.PENDING_PAYMENT,
+               Order.hold_expires_at > t))
+    if active and active >= limit:
+        raise BookingError(f"Masih ada {active} pesanan yang belum dibayar dengan email ini. "
+                           "Selesaikan pembayaran atau tunggu sampai waktunya habis.", 429)
+
+
 def hold_seats(db: Session, settings: Settings, show_id: uuid.UUID, show_seat_ids: list[uuid.UUID],
                buyer: BuyerInput) -> Order:
     """Atomically hold seats and create a PENDING_PAYMENT order. Raises BookingError(409)
@@ -100,6 +115,7 @@ def hold_seats(db: Session, settings: Settings, show_id: uuid.UUID, show_seat_id
     t = now()
     try:
         _validate_show(db.get(Show, show_id), t)
+        _check_active_orders(db, settings, buyer.email, t)
         # Lock in a fixed order (by id) so concurrent requests cannot deadlock.
         seats = db.scalars(
             select(ShowSeat).where(ShowSeat.id.in_(ids), ShowSeat.show_id == show_id)

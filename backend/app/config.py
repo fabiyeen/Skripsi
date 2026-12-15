@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # --- infrastructure ---
+    # "development" (laptop) or "production" (deployed). In production the server
+    # refuses to start with the default secrets/passwords or the mock gateway; see
+    # production_problems() below and docs/security.md. A FRONTEND_URL that starts with
+    # https:// also counts as production, so a forgotten APP_ENV cannot slip through.
+    app_env: str = "development"
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/tiket"
     frontend_url: str = "http://localhost:3000"
     backend_url: str = "http://localhost:8000"
@@ -91,6 +96,27 @@ class Settings(BaseSettings):
     bootstrap_admin_email: str = "admin@example.com"
     bootstrap_admin_password: str = "admin123"
 
+    # Only for a deployed DEMO with fake payments: allows PAYMENT_GATEWAY=mock in
+    # production. Anyone can then "pay" with the mock page, so never for real sales.
+    allow_mock_gateway_in_production: bool = False
+
+    # --- abuse limits (per visitor IP, kept in memory; 0 = no limit) ---
+    rate_limit_enabled: bool = True
+    # New orders (seat holds) per IP per 10 minutes. Stops one script from holding
+    # every seat. Not lower: many phones on one mobile network (CGNAT) or one wifi
+    # share an IP, so a strict limit would block real buyers on a busy sales day.
+    orders_per_ip_per_10min: int = 20
+    # Unpaid orders with a running hold per buyer email.
+    max_active_orders_per_email: int = 3
+    # Order page reads/payment checks per IP per minute (one open order page polls 20/min).
+    order_reads_per_ip_per_min: int = 300
+    # Admin login attempts per IP per 15 minutes (password guessing).
+    logins_per_ip_per_15min: int = 10
+    # Behind a hosting proxy (Render, Railway, Fly...) every request comes from the
+    # proxy's IP. Set to 1 there so the real visitor IP is read from X-Forwarded-For.
+    # Leave 0 on a laptop, otherwise visitors could fake their IP.
+    trusted_proxy_hops: int = 0
+
     run_background_jobs: bool = Field(True, description="Disable in tests")
 
     @field_validator("midtrans_server_key", "midtrans_signature_key")
@@ -98,6 +124,35 @@ class Settings(BaseSettings):
     def _strip_key(cls, v: str) -> str:
         # Copy-paste often brings spaces or quotes along; Midtrans then answers 401.
         return v.strip().strip('"').strip("'").strip()
+
+
+DEFAULT_SECRETS = {"dev-only-secret-change-me-in-production-please", "change-me-too", "", "secret",
+                   "changeme", "change-me"}
+WEAK_PASSWORDS = {"admin123", "admin", "password", "12345678", "123456", "admin1234", "akshaya"}
+
+
+def is_production(s: "Settings") -> bool:
+    return s.app_env.lower() in ("production", "prod") or s.frontend_url.startswith("https://")
+
+
+def production_problems(s: "Settings") -> list[str]:
+    """Settings that are fine on a laptop but dangerous on a public server. The repo is
+    public, so every default value in this file is known to everyone."""
+    problems = []
+    if s.jwt_secret in DEFAULT_SECRETS or len(s.jwt_secret) < 32:
+        problems.append("JWT_SECRET is the default or shorter than 32 characters (anyone could log in as admin)")
+    if s.ticket_secret in DEFAULT_SECRETS or len(s.ticket_secret) < 32:
+        problems.append("TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)")
+    if s.ticket_secret == s.jwt_secret:
+        problems.append("TICKET_SECRET must differ from JWT_SECRET")
+    if s.bootstrap_admin_password.lower() in WEAK_PASSWORDS or len(s.bootstrap_admin_password) < 10:
+        problems.append("BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)")
+    if s.payment_gateway == "mock" and not s.allow_mock_gateway_in_production:
+        problems.append("PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set "
+                        "ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)")
+    if "*" in s.cors_origins:
+        problems.append('CORS_ORIGINS must list the frontend address, not "*"')
+    return problems
 
 
 @lru_cache

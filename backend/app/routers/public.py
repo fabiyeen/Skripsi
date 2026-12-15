@@ -12,6 +12,7 @@ from ..config import Settings, get_settings
 from ..db import get_db
 from ..models import Order, OrderStatus, Payment, PaymentStatus, Show, ShowStatus
 from ..payments import get_gateway
+from ..ratelimit import limit_order_create, limit_order_read
 from ..schemas import OrderCreate, OrderCreated, OrderOut, QrisOut, ShowDetail, ShowSummary
 from ..services import booking
 from ..services.site import site_content
@@ -60,7 +61,8 @@ def get_show(show_id: str, db: Session = Depends(get_db)):
     return ShowDetail(**show_summary(show, seats).model_dump(), seats=[seat_out(s) for s in seats])
 
 
-@router.post("/orders", response_model=OrderCreated, status_code=201)
+@router.post("/orders", response_model=OrderCreated, status_code=201,
+             dependencies=[Depends(limit_order_create)])
 def create_order(body: OrderCreate, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
     order = booking.hold_seats(
         db, s, body.show_id, body.show_seat_ids,
@@ -95,12 +97,13 @@ def _order_out(db: Session, o: Order) -> OrderOut:
     )
 
 
-@router.get("/orders/{code}", response_model=OrderOut)
+@router.get("/orders/{code}", response_model=OrderOut, dependencies=[Depends(limit_order_read)])
 def get_order(code: str, db: Session = Depends(get_db)):
     return _order_out(db, _get_order(db, code))
 
 
-@router.post("/orders/{code}/check-payment", response_model=OrderOut)
+@router.post("/orders/{code}/check-payment", response_model=OrderOut,
+             dependencies=[Depends(limit_order_read)])
 def check_payment(code: str, bg: BackgroundTasks, db: Session = Depends(get_db),
                   s: Settings = Depends(get_settings)):
     """The order page calls this every few seconds while unpaid. It asks the gateway
@@ -118,7 +121,7 @@ def check_payment(code: str, bg: BackgroundTasks, db: Session = Depends(get_db),
     return _order_out(db, o)
 
 
-@router.get("/orders/{code}/qris.png")
+@router.get("/orders/{code}/qris.png", dependencies=[Depends(limit_order_read)])
 def qris_image(code: str, db: Session = Depends(get_db)):
     qr = booking.qr_of(_get_order(db, code))
     if not qr:
@@ -130,7 +133,7 @@ def qris_image(code: str, db: Session = Depends(get_db)):
     return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
-@router.post("/orders/{code}/pay", response_model=OrderCreated)
+@router.post("/orders/{code}/pay", response_model=OrderCreated, dependencies=[Depends(limit_order_read)])
 def retry_payment(code: str, db: Session = Depends(get_db), s: Settings = Depends(get_settings)):
     o = _get_order(db, code)
     booking.start_payment(db, s, get_gateway(), o)

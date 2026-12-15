@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import create_token, current_admin, verify_password
+from ..auth import DUMMY_HASH, create_token, current_admin, verify_password
 from ..config import Settings, get_settings
 from ..db import get_db
 from ..models import (
@@ -42,6 +42,7 @@ from ..schemas import (
     TimeEntryOut,
     VenueCreate,
 )
+from ..ratelimit import limit_login
 from ..services import booking, metrics
 from ..services.audit import log
 from ..services.site import default_prices
@@ -52,10 +53,13 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 auth_router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
-@auth_router.post("/login")
+@auth_router.post("/login", dependencies=[Depends(limit_login)])
 def login(body: LoginIn, db: Session = Depends(get_db)):
     admin = db.scalars(select(AdminUser).where(AdminUser.email == body.email.strip().lower())).one_or_none()
-    if admin is None or not verify_password(body.password, admin.password_hash):
+    # Check a dummy hash for unknown emails too, so the answer time does not reveal
+    # which emails are admin accounts.
+    ok = verify_password(body.password, admin.password_hash if admin else DUMMY_HASH)
+    if admin is None or not ok:
         raise HTTPException(401, "Email atau kata sandi salah")
     return {"access_token": create_token(admin), "token_type": "bearer",
             "admin": {"email": admin.email, "full_name": admin.full_name, "role": admin.role}}
@@ -204,12 +208,26 @@ def export_orders(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUse
                 "created_at", "paid_at", "ticket_sent_at", *extra_keys])
     q = select(Order).where(Order.show_id == show_id).order_by(Order.created_at)
     for o in map(_admin_order, db.scalars(q)):
-        w.writerow([o.order_code, o.status, " ".join(o.seats), o.total_amount, o.buyer_name, o.buyer_email,
+        w.writerow([_csv_safe(x) for x in [o.order_code, o.status, " ".join(o.seats), o.total_amount, o.buyer_name, o.buyer_email,
                     o.buyer_phone or "", o.created_at.isoformat(), o.paid_at.isoformat() if o.paid_at else "",
                     o.ticket_sent_at.isoformat() if o.ticket_sent_at else "",
-                    *[o.extra_fields.get(k, "") for k in extra_keys]])
+                    *[o.extra_fields.get(k, "") for k in extra_keys]]])
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f'attachment; filename="orders-{show_id}.csv"'})
+
+
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value) -> str:
+    """Excel/Sheets run a cell that starts with = + - @ as a formula. Buyers type their
+    own name and form answers, so a name like =HYPERLINK(...) could run when the admin
+    opens the CSV. Such cells get a leading ' (shown as text). Phone numbers like
+    +62812... and plain negative numbers are left alone."""
+    v = "" if value is None else str(value)
+    if v.startswith(_FORMULA_START) and not v.replace(" ", "").replace("-", "").lstrip("+").isdigit():
+        return "'" + v
+    return v
 
 
 # ---------- exceptions: cancel/refund, resend, check-in ----------

@@ -31,6 +31,10 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(dk, base64.b64decode(dk_b64))
 
 
+# Compared against when the email is unknown, so login takes the same time either way.
+DUMMY_HASH = hash_password("not-a-real-password")
+
+
 def create_token(admin: AdminUser) -> str:
     s = get_settings()
     exp = datetime.now(timezone.utc) + timedelta(hours=s.jwt_expire_hours)
