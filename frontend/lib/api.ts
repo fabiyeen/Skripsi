@@ -1,5 +1,7 @@
 // Small typed client for the FastAPI backend.
 
+import type { Stage, TextLabel } from "./layout";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type SeatStatus = "AVAILABLE" | "HELD" | "BOOKED";
@@ -13,6 +15,12 @@ export interface Seat {
   seat_class: string;
   price: string;
   status: SeatStatus;
+  /** position on the drawn venue map (see lib/layout.ts) */
+  x: number;
+  y: number;
+  rotation: number;
+  class_id: string | null;
+  class_color: string | null;
 }
 
 export interface AdminSeat extends Seat {
@@ -40,6 +48,7 @@ export interface ShowSummary {
 
 export interface ShowDetail extends ShowSummary {
   seats: Seat[];
+  layout: { stage?: Stage | null; labels?: TextLabel[] } | null;
 }
 
 export interface ExtraField {
@@ -153,7 +162,7 @@ export async function uploadImage(file: File): Promise<string> {
 }
 
 // ---- admin CMS types ---------------------------------------------------------
-export interface ClassPrice { seat_class: string; price: string; seats: number; sold_or_held: number }
+export interface ClassPrice { seat_class: string; price: string; seats: number; sold_or_held: number; id: string | null; color: string | null }
 export interface AdminShowDetail {
   id: string; event_id: string; venue_id: string; venue_name: string; starts_at: string;
   sales_open_at: string | null; sales_close_at: string | null; status: string; order_count: number; prices: ClassPrice[];
@@ -163,7 +172,10 @@ export interface AdminEvent {
   schedule?: { id: string; starts_at: string; status: string }[];
   shows?: AdminShowDetail[] | string[];
 }
-export interface Venue { id: string; name: string; address: string | null; seat_count: number; seat_classes: string[] }
+export interface Venue {
+  id: string; name: string; address: string | null; seat_count: number; seat_classes: string[];
+  class_colors: Record<string, string | null>; show_count: number; order_count: number;
+}
 export interface SiteContent {
   hero_image_url: string; theater_logo_url: string; theater_tagline: string;
   default_seat_prices: Record<string, string>; seat_classes: string[];

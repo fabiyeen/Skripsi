@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import AdminNav from "@/components/AdminNav";
 import Icon from "@/components/Icon";
 import SeatMap from "@/components/SeatMap";
-import { api, API_URL, dateTime, getToken, longDate, rupiah, timeOnly, type AdminOrder, type AdminSeat, type ShowSummary } from "@/lib/api";
+import { api, API_URL, dateTime, getToken, longDate, rupiah, timeOnly, type AdminOrder, type AdminSeat, type ShowDetail, type ShowSummary } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
 import { useLiveSeats } from "@/lib/useLiveSeats";
 
@@ -19,6 +19,7 @@ export default function AdminShow({ showId }: { showId: string }) {
   const ready = useAdmin();
   const [show, setShow] = useState<ShowSummary | null>(null);
   const [seats, setSeats] = useState<AdminSeat[]>([]);
+  const [layout, setLayout] = useState<ShowDetail["layout"]>(null);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [filter, setFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -32,6 +33,7 @@ export default function AdminShow({ showId }: { showId: string }) {
 
   useEffect(() => {
     if (!ready) return;
+    api<{ layout: ShowDetail["layout"] }>(`/api/admin/shows/${showId}/classes`, { admin: true }).then((d) => setLayout(d.layout)).catch(() => {});
     api<ShowSummary[]>("/api/admin/shows", { admin: true }).then((all) => setShow(all.find((s) => s.id === showId) ?? null));
     load();
   }, [ready, load, showId]);
@@ -123,7 +125,7 @@ export default function AdminShow({ showId }: { showId: string }) {
         <div className="booking">
           <section className="card seatmap-wrap">
             <div className="card-title"><h3>Peta kursi</h3><span className="spacer" /></div>
-            <SeatMap live={live} seats={seats} admin onSeatClick={(s) => setPickedId(s.id)} checkedIn={(s) => s.checked_in} pickedId={pickedId ?? undefined} />
+            <SeatMap live={live} seats={seats} layout={layout} admin onSeatClick={(s) => setPickedId(s.id)} checkedIn={(s) => s.checked_in} pickedId={pickedId ?? undefined} />
           </section>
           <aside className="card summary seat-detail">
             <div className="eyebrow">Detail kursi</div>

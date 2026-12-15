@@ -15,6 +15,7 @@ from .db import Base, SessionLocal, engine
 from .models import AdminRole, AdminUser
 from .routers import admin, cms, live, payments, public
 from .payments import get_gateway
+from .services import layout
 from .services.booking import BookingError, check_payment, expire_holds, pending_payment_refs
 from .services.tickets import deliver_order
 
@@ -22,10 +23,13 @@ logger = logging.getLogger("tiket")
 
 
 def init_db() -> None:
-    """Create tables and the first admin. For schema changes later, add Alembic."""
+    """Create tables, upgrade an older database in place (new columns, see
+    services/layout.py) and create the first admin."""
     Base.metadata.create_all(engine)
+    layout.migrate(engine)
     s = get_settings()
     with SessionLocal() as db:
+        layout.backfill(db)
         if db.scalar(select(AdminUser).limit(1)) is None:
             db.add(AdminUser(full_name="Admin", email=s.bootstrap_admin_email.lower(),
                              password_hash=hash_password(s.bootstrap_admin_password), role=AdminRole.OWNER))

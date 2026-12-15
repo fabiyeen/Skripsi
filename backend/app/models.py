@@ -17,6 +17,7 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -118,6 +119,10 @@ class Venue(Base):
     id: Mapped[uuid.UUID] = pk()
     name: Mapped[str] = mapped_column(String(120))
     address: Mapped[str | None] = mapped_column(Text)
+    # The seat layout drawn in the admin editor (blocks of rows, curve, angle, stage,
+    # text labels, class colours). The seats table holds the resulting seats; this is
+    # only kept so the editor can open the drawing again. See services/layout.py.
+    layout: Mapped[dict | None] = mapped_column(JSONB)
     seats: Mapped[list["Seat"]] = relationship(back_populates="venue")
 
 
@@ -129,7 +134,15 @@ class Seat(Base):
     section: Mapped[str] = mapped_column(String(40), default="Main")
     row_label: Mapped[str] = mapped_column(String(10))
     seat_number: Mapped[int] = mapped_column(Integer)
-    seat_class: Mapped[str] = mapped_column(String(20), default="REGULAR")
+    # Default class for new shows (each show has its own classes, see ShowClass).
+    seat_class: Mapped[str] = mapped_column(String(40), default="REGULAR")
+    # Position on the drawn map (layout units, about 1 unit = 1 px at 100 %), and the
+    # angle the seat faces. layout_key ties the seat to its place in the editor's
+    # drawing ("block:row:col") so redrawing keeps the same seat ids.
+    x: Mapped[float | None] = mapped_column(Float)
+    y: Mapped[float | None] = mapped_column(Float)
+    rotation: Mapped[float] = mapped_column(Float, default=0, server_default="0")
+    layout_key: Mapped[str | None] = mapped_column(String(60))
     venue: Mapped[Venue] = relationship(back_populates="seats")
 
     @property
@@ -166,6 +179,21 @@ class Show(Base):
     venue: Mapped[Venue] = relationship()
 
 
+class ShowClass(Base):
+    """A seat class of one show (e.g. "VIP", "Reguler", "Balkon"), with its own name,
+    colour and price. Each show has its own list, so two shows in the same venue can
+    use different classes and prices."""
+
+    __tablename__ = "show_classes"
+    __table_args__ = (UniqueConstraint("show_id", "name", name="uq_show_class_name"),)
+    id: Mapped[uuid.UUID] = pk()
+    show_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shows.id"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    price: Mapped[Decimal] = mapped_column(MONEY)
+    color: Mapped[str] = mapped_column(String(7), default="#3f7a5c")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class ShowSeat(Base):
     """Seat inventory per show. UNIQUE(show_id, seat_id) prevents double allocation."""
 
@@ -178,11 +206,19 @@ class ShowSeat(Base):
     id: Mapped[uuid.UUID] = pk()
     show_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shows.id"), index=True)
     seat_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("seats.id"))
+    # Copy of the class price; this is what a buyer pays (copied into order_items at
+    # hold time, so later price changes never touch existing orders).
     price: Mapped[Decimal] = mapped_column(MONEY)
+    class_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("show_classes.id"))
     status: Mapped[str] = mapped_column(String(10), default=SeatStatus.AVAILABLE)
     order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
     hold_expires_at: Mapped[datetime | None] = mapped_column(TS)
     seat: Mapped[Seat] = relationship()
+    seat_class_ref: Mapped["ShowClass | None"] = relationship()
+
+    @property
+    def class_name(self) -> str:
+        return self.seat_class_ref.name if self.seat_class_ref else self.seat.seat_class
 
 
 class Buyer(Base):

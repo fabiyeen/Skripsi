@@ -9,7 +9,8 @@ from .config import get_settings
 from .db import SessionLocal
 from .main import init_db
 from .services.site import default_prices
-from .models import AdminUser, Event, Seat, Show, ShowSeat, ShowStatus, Venue
+from .models import AdminUser, Event, Show, ShowStatus, Venue
+from .services.layout import create_show_inventory, make_grid_seats
 
 
 def main() -> None:
@@ -22,10 +23,7 @@ def main() -> None:
         admin = db.scalar(select(AdminUser).limit(1))
         venue = Venue(name="Gedung Pertunjukan Contoh", address="Jl. Contoh No. 1, Gading Serpong")
         db.add(venue)
-        for row in "ABCDEFGH":
-            for n in range(1, 13):
-                db.add(Seat(venue=venue, row_label=row, seat_number=n,
-                            seat_class="VIP" if row in "AB" else "REGULAR"))
+        make_grid_seats(venue, "Main", list("ABCDEFGH"), 12, ["A", "B"])
         event = Event(title="Rumah di Ujung Senja",
                       description=("Lakon contoh untuk demo sistem. Sebuah keluarga berkumpul untuk terakhir kalinya "
                                    "di rumah tua mereka sebelum dijual, dan setiap ruangan menyimpan rahasia. "
@@ -39,8 +37,7 @@ def main() -> None:
             show = Show(event=event, venue=venue, starts_at=base + timedelta(days=d), status=ShowStatus.ON_SALE)
             db.add(show)
             db.flush()
-            for seat in venue.seats:
-                db.add(ShowSeat(show_id=show.id, seat_id=seat.id, price=prices[seat.seat_class]))
+            create_show_inventory(db, show, venue, prices)
         db.commit()
         print(f"Seeded venue, event and 2 shows. Admin login: {s.bootstrap_admin_email} / (BOOTSTRAP_ADMIN_PASSWORD)")
 

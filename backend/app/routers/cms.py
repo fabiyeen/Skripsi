@@ -15,12 +15,13 @@ from sqlalchemy.orm import Session, selectinload
 from ..auth import current_admin
 from ..config import Settings, get_settings
 from ..db import get_db
-from ..models import AdminTimeEntry, AdminUser, AuditLog, Event, Order, Seat, Show, ShowSeat
-from ..schemas import AdminShowDetail, ClassPrice, EventUpdate, PricesIn, ShowUpdate, SiteIn
+from ..models import AdminTimeEntry, AdminUser, AuditLog, Event, Order, Seat, Show, ShowClass, ShowSeat
+from ..schemas import AdminShowDetail, ClassPrice, EventUpdate, PricesIn, ShowClassesIn, ShowUpdate, SiteIn
+from ..services.layout import show_classes
 from ..services.audit import log
 from ..services.site import set_values, site_content
 from ..storage import ImageError, clean_image, get_storage
-from .common import effective_status
+from .common import effective_status, load_seats, public_layout, seat_out
 
 router = APIRouter(prefix="/api/admin", tags=["admin-cms"])
 
@@ -103,14 +104,13 @@ def delete_event(event_id: uuid.UUID, db: Session = Depends(get_db), admin: Admi
 # ---------- schedules (shows) and prices ----------
 
 def _show_detail(db: Session, sh: Show) -> AdminShowDetail:
-    seats = db.scalars(select(ShowSeat).where(ShowSeat.show_id == sh.id)
-                       .options(selectinload(ShowSeat.seat))).all()
-    by_class: dict[str, list[ShowSeat]] = defaultdict(list)
+    seats = db.scalars(select(ShowSeat).where(ShowSeat.show_id == sh.id)).all()
+    by_class: dict = defaultdict(list)
     for x in seats:
-        by_class[x.seat.seat_class].append(x)
-    prices = [ClassPrice(seat_class=c, price=min(x.price for x in xs), seats=len(xs),
-                         sold_or_held=sum(1 for x in xs if effective_status(x) != "AVAILABLE"))
-              for c, xs in sorted(by_class.items())]
+        by_class[x.class_id].append(x)
+    prices = [ClassPrice(seat_class=c.name, price=c.price, seats=len(by_class[c.id]), id=c.id, color=c.color,
+                         sold_or_held=sum(1 for x in by_class[c.id] if effective_status(x) != "AVAILABLE"))
+              for c in show_classes(db, sh.id)]
     orders = db.scalar(select(func.count()).select_from(Order).where(Order.show_id == sh.id))
     return AdminShowDetail(id=sh.id, event_id=sh.event_id, venue_id=sh.venue_id, venue_name=sh.venue.name,
                            starts_at=sh.starts_at, sales_open_at=sh.sales_open_at,
@@ -147,16 +147,102 @@ def set_prices(show_id: uuid.UUID, body: PricesIn, db: Session = Depends(get_db)
     """New price per seat class for this show. Applies to the next buyers only:
     orders already held or paid keep the price they were given (order_items.price)."""
     sh = db.get(Show, show_id) or _404("Jadwal")
-    classes = set(db.scalars(select(Seat.seat_class).where(Seat.venue_id == sh.venue_id).distinct()))
-    unknown = set(body.prices) - classes
+    classes = {c.name: c for c in show_classes(db, sh.id)}
+    unknown = set(body.prices) - set(classes)
     if unknown:
-        raise HTTPException(422, f"Kelas kursi tidak ada di gedung ini: {', '.join(sorted(unknown))}")
-    for cls, price in body.prices.items():
-        seat_ids = select(Seat.id).where(Seat.venue_id == sh.venue_id, Seat.seat_class == cls)
+        raise HTTPException(422, f"Kelas kursi tidak ada di jadwal ini: {', '.join(sorted(unknown))}")
+    for name, price in body.prices.items():
+        c = classes[name]
+        c.price = price
         db.execute(ShowSeat.__table__.update()
-                   .where(ShowSeat.show_id == sh.id, ShowSeat.seat_id.in_(seat_ids)).values(price=price))
+                   .where(ShowSeat.show_id == sh.id, ShowSeat.class_id == c.id).values(price=price))
     log(db, admin.email, "SHOW_PRICES_UPDATED", event_id=sh.event_id, show=sh.id,
         **{k: str(v) for k, v in body.prices.items()})
+    db.commit()
+    db.expire_all()
+    return _show_detail(db, sh)
+
+
+@router.get("/shows/{show_id}/classes")
+def get_show_classes(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    """Classes of one show + its seat map, for the class painter."""
+    sh = db.get(Show, show_id) or _404("Jadwal")
+    seats = load_seats(db, sh.id)
+    return {"show": _show_detail(db, sh), "event_title": sh.event.title,
+            "seats": [seat_out(x) for x in seats], "layout": public_layout(sh)}
+
+
+@router.put("/shows/{show_id}/classes", response_model=AdminShowDetail)
+def put_show_classes(show_id: uuid.UUID, body: ShowClassesIn, db: Session = Depends(get_db),
+                     admin: AdminUser = Depends(current_admin)):
+    """Rename / add / remove / re-price this show's classes and move seats between
+    them. Seats that are held or sold keep their class (their ticket already says
+    it). Prices apply to the next buyers only, as everywhere else."""
+    sh = db.get(Show, show_id) or _404("Jadwal")
+    names = [c.name.strip() for c in body.classes]
+    if any(not n for n in names):
+        raise HTTPException(422, "Nama kelas tidak boleh kosong")
+    if len({n.lower() for n in names}) != len(names):
+        raise HTTPException(422, "Nama kelas tidak boleh sama")
+    keys = [c.key for c in body.classes]
+    if len(set(keys)) != len(keys):
+        raise HTTPException(422, "Kunci kelas ganda")
+
+    # Same lock as booking: nobody can hold a seat of this show while classes change.
+    seats = {x.id: x for x in db.scalars(select(ShowSeat).where(ShowSeat.show_id == sh.id)
+                                         .options(selectinload(ShowSeat.seat))
+                                         .order_by(ShowSeat.id).with_for_update()).all()}
+    existing = {c.id: c for c in show_classes(db, sh.id)}
+    for c in body.classes:
+        if c.id is not None and c.id not in existing:
+            raise HTTPException(422, "Kelas tidak ditemukan di jadwal ini")
+
+    # rename in two steps so swapping two names does not hit the UNIQUE constraint
+    for i, c in enumerate(existing.values()):
+        c.name = f"~{i}"
+    db.flush()
+    by_key: dict[str, ShowClass] = {}
+    for i, (c, name) in enumerate(zip(body.classes, names)):
+        row = existing.get(c.id) if c.id else None
+        if row is None:
+            row = ShowClass(show_id=sh.id, name=name, price=c.price, color=c.color, sort_order=i)
+            db.add(row)
+        row.name, row.price, row.color, row.sort_order = name, c.price, c.color, i
+        by_key[c.key] = row
+    db.flush()
+
+    stuck = []
+    for seat_id, key in body.assign.items():
+        x = seats.get(seat_id)
+        if x is None:
+            raise HTTPException(422, "Kursi tidak ditemukan di jadwal ini")
+        if key not in by_key:
+            raise HTTPException(422, f"Kelas '{key}' tidak dikenal")
+        target = by_key[key]
+        if x.class_id != target.id:
+            if effective_status(x) != "AVAILABLE":
+                stuck.append(x.seat.label)
+                continue
+            x.class_id = target.id
+    if stuck:
+        db.rollback()
+        raise HTTPException(409, "Kursi yang sedang dipesan atau sudah terjual tidak bisa pindah kelas: "
+                                 + ", ".join(sorted(stuck)[:20]))
+    for x in seats.values():
+        cls = next((c for c in by_key.values() if c.id == x.class_id), None)
+        if cls is None:
+            old = existing.get(x.class_id)
+            db.rollback()
+            raise HTTPException(422, f"Kelas {old.name if old else '?'} masih punya kursi. Pindahkan kursinya dulu "
+                                     "ke kelas lain sebelum menghapus kelas ini.")
+        if x.price != cls.price:
+            x.price = cls.price
+    kept = {c.id for c in by_key.values()}
+    for c in existing.values():
+        if c.id not in kept:
+            db.delete(c)
+    log(db, admin.email, "SHOW_CLASSES_UPDATED", event_id=sh.event_id, show=sh.id,
+        classes=", ".join(f"{c.name}={c.price}" for c in by_key.values()), moved=len(body.assign))
     db.commit()
     db.expire_all()
     return _show_detail(db, sh)
@@ -168,6 +254,7 @@ def delete_show(show_id: uuid.UUID, db: Session = Depends(get_db), admin: AdminU
     if db.scalar(select(func.count()).select_from(Order).where(Order.show_id == sh.id)):
         raise HTTPException(409, "Jadwal ini sudah punya pesanan. Ubah statusnya ke Ditutup saja.")
     db.execute(delete(ShowSeat).where(ShowSeat.show_id == sh.id))
+    db.execute(delete(ShowClass).where(ShowClass.show_id == sh.id))
     log(db, admin.email, "SHOW_DELETED", event_id=sh.event_id, show=sh.id, starts_at=sh.starts_at.isoformat())
     db.delete(sh)
     db.commit()
@@ -179,7 +266,8 @@ def delete_show(show_id: uuid.UUID, db: Session = Depends(get_db), admin: AdminU
 @router.get("/site")
 def get_site(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin),
              s: Settings = Depends(get_settings)):
-    classes = sorted(set(db.scalars(select(Seat.seat_class).distinct())) | set(s.seat_prices))
+    classes = sorted(set(db.scalars(select(Seat.seat_class).distinct())) | set(s.seat_prices)
+                     | set(site_content(db, s)["default_seat_prices"]))
     return {**site_content(db, s), "seat_classes": classes,
             "env_defaults": {"theater_logo_url": s.theater_logo_url, "theater_tagline": s.theater_tagline,
                              "default_seat_prices": s.seat_prices}}

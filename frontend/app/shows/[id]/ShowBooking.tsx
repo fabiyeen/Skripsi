@@ -199,7 +199,7 @@ export default function ShowBooking({ showId }: { showId: string }) {
               <span className="muted small">{show.available} kursi tersedia</span>
             </div>
             {error && <div className="alert error" role="alert">{error}</div>}
-            <SeatMap seats={show.seats} selected={selected} onSeatClick={toggle} flash={flash} live={live} />
+            <SeatMap seats={show.seats} layout={show.layout} selected={selected} onSeatClick={toggle} flash={flash} live={live} />
             <p className="sr-only" aria-live="polite">{announce}</p>
           </section>
         ) : (

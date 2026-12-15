@@ -44,6 +44,12 @@ class SeatOut(BaseModel):
     seat_class: str
     price: Decimal
     status: str
+    # position on the drawn map (see services/layout.py) and the seat's class colour
+    x: float = 0
+    y: float = 0
+    rotation: float = 0
+    class_id: uuid.UUID | None = None
+    class_color: str | None = None
 
 
 class AdminSeatOut(SeatOut):
@@ -71,6 +77,8 @@ class ShowSummary(BaseModel):
 
 class ShowDetail(ShowSummary):
     seats: list[SeatOut]
+    # stage and text labels of the venue drawing (seats carry their own positions)
+    layout: dict | None = None
 
 
 class QrisOut(BaseModel):
@@ -124,6 +132,28 @@ class VenueCreate(BaseModel):
     vip_rows: list[str] = []
 
 
+class LayoutSeatIn(BaseModel):
+    """One seat of a drawn venue, as computed by the editor (frontend/lib/layout.ts)."""
+
+    key: str = Field(min_length=1, max_length=60)
+    section: str = Field("", max_length=40, pattern=NO_CONTROL)
+    row_label: str = Field(min_length=1, max_length=10, pattern=NO_CONTROL)
+    seat_number: int = Field(ge=0, le=9999)
+    seat_class: str = Field(min_length=1, max_length=40, pattern=NO_CONTROL)
+    x: float = Field(ge=-100_000, le=100_000)
+    y: float = Field(ge=-100_000, le=100_000)
+    rotation: float = Field(0, ge=-360, le=360)
+
+
+class VenueLayoutIn(BaseModel):
+    """Create or redraw a venue: the drawing (kept for the editor) + its seats."""
+
+    name: str = Field(min_length=1, max_length=120, pattern=NO_CONTROL)
+    address: str | None = Field(None, max_length=500)
+    layout: dict
+    seats: list[LayoutSeatIn] = Field(min_length=1, max_length=5000)
+
+
 class EventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(None, max_length=5000)  # the synopsis
@@ -165,6 +195,27 @@ class ClassPrice(BaseModel):
     price: Decimal
     seats: int
     sold_or_held: int
+    id: uuid.UUID | None = None
+    color: str | None = None
+
+
+class ShowClassIn(BaseModel):
+    """id = an existing class of this show; key = how `assign` refers to this class
+    (the id for existing classes, any temporary text for a new one)."""
+
+    id: uuid.UUID | None = None
+    key: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=40, pattern=NO_CONTROL)
+    color: str = Field("#3f7a5c", pattern=r"^#[0-9a-fA-F]{6}$")
+    price: Price
+
+
+class ShowClassesIn(BaseModel):
+    """All classes of a show (classes left out are deleted; they must be empty) and
+    seats that move to another class: {show_seat_id: class key}."""
+
+    classes: list[ShowClassIn] = Field(min_length=1, max_length=30)
+    assign: dict[uuid.UUID, str] = Field(default={}, max_length=5000)
 
 
 class AdminShowDetail(BaseModel):

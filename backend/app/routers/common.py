@@ -17,14 +17,21 @@ def effective_status(s: ShowSeat, t: datetime | None = None) -> str:
 
 def load_seats(db: Session, show_id) -> list[ShowSeat]:
     seats = db.scalars(select(ShowSeat).where(ShowSeat.show_id == show_id)
-                       .options(selectinload(ShowSeat.seat))).all()
+                       .options(selectinload(ShowSeat.seat), selectinload(ShowSeat.seat_class_ref))).all()
     return sorted(seats, key=lambda s: (s.seat.section, s.seat.row_label, s.seat.seat_number))
 
 
 def seat_out(s: ShowSeat) -> SeatOut:
     return SeatOut(id=s.id, label=s.seat.label, section=s.seat.section, row_label=s.seat.row_label,
-                   seat_number=s.seat.seat_number, seat_class=s.seat.seat_class, price=s.price,
-                   status=effective_status(s))
+                   seat_number=s.seat.seat_number, seat_class=s.class_name, price=s.price,
+                   status=effective_status(s), x=s.seat.x or 0, y=s.seat.y or 0, rotation=s.seat.rotation or 0,
+                   class_id=s.class_id, class_color=s.seat_class_ref.color if s.seat_class_ref else None)
+
+
+def public_layout(show: Show) -> dict | None:
+    """Stage and text labels of the venue drawing, for the buyer's seat map."""
+    doc = show.venue.layout or {}
+    return {"stage": doc.get("stage"), "labels": doc.get("labels") or []} if doc else None
 
 
 def show_summary(show: Show, seats: list[ShowSeat]) -> ShowSummary:

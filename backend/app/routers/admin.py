@@ -6,7 +6,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..auth import DUMMY_HASH, create_token, current_admin, verify_password
@@ -41,9 +41,10 @@ from ..schemas import (
     TimeEntryIn,
     TimeEntryOut,
     VenueCreate,
+    VenueLayoutIn,
 )
 from ..ratelimit import limit_login
-from ..services import booking, metrics
+from ..services import booking, layout, metrics
 from ..services.audit import log
 from ..services.site import default_prices
 from ..services.tickets import deliver_order, verify_ticket_payload
@@ -72,26 +73,86 @@ def me(admin: AdminUser = Depends(current_admin)):
 
 # ---------- setup: venues, events, shows ----------
 
+def _venue_row(db: Session, v: Venue) -> dict:
+    show_count = db.scalar(select(func.count()).select_from(Show).where(Show.venue_id == v.id)) or 0
+    order_count = db.scalar(select(func.count()).select_from(Order).join(Show, Show.id == Order.show_id)
+                            .where(Show.venue_id == v.id)) or 0
+    colors = layout.venue_colors(v)
+    names = sorted({x.seat_class for x in v.seats})
+    return {"id": v.id, "name": v.name, "address": v.address, "seat_count": len(v.seats),
+            "seat_classes": names, "class_colors": {n: colors.get(n) for n in names},
+            "show_count": show_count, "order_count": order_count}
+
+
 @router.get("/venues")
 def list_venues(db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
-    return [{"id": v.id, "name": v.name, "address": v.address, "seat_count": len(v.seats),
-             "seat_classes": sorted({x.seat_class for x in v.seats})}
-            for v in db.scalars(select(Venue).order_by(Venue.name))]
+    return [_venue_row(db, v) for v in db.scalars(select(Venue).order_by(Venue.name))]
 
 
 @router.post("/venues", status_code=201)
 def create_venue(body: VenueCreate, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin)):
-    """Simple rectangular layout. Irregular layouts: insert rows into `seats` directly."""
+    """Simple rectangular layout (rows x seats). The drawn editor uses /venues/layout."""
     v = Venue(name=body.name, address=body.address)
     db.add(v)
-    for row in body.rows:
-        for n in range(1, body.seats_per_row + 1):
-            db.add(Seat(venue=v, section=body.section, row_label=row, seat_number=n,
-                        seat_class="VIP" if row in body.vip_rows else "REGULAR"))
+    layout.make_grid_seats(v, body.section, body.rows, body.seats_per_row, body.vip_rows)
     db.flush()
     log(db, admin.email, "VENUE_CREATED", venue=v.name)
     db.commit()
     return {"id": v.id}
+
+
+@router.get("/venues/{venue_id}")
+def get_venue(venue_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
+    """The drawing for the editor, plus which seats are locked (in an order)."""
+    v = db.get(Venue, venue_id)
+    if v is None:
+        raise HTTPException(404, "Gedung tidak ditemukan")
+    locked = layout.locked_seat_ids(db, v.id)
+    return {**_venue_row(db, v), "layout": v.layout,
+            "locked_keys": sorted(s.layout_key for s in v.seats if s.id in locked and s.layout_key)}
+
+
+@router.post("/venues/layout", status_code=201)
+def create_drawn_venue(body: VenueLayoutIn, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin),
+                       s: Settings = Depends(get_settings)):
+    v = Venue(name=body.name.strip(), address=(body.address or "").strip() or None)
+    db.add(v)
+    db.flush()
+    layout.save_layout(db, v, body.layout, body.seats, default_prices(db, s))
+    log(db, admin.email, "VENUE_CREATED", venue=v.name, seats=len(body.seats))
+    db.commit()
+    return {"id": v.id, "notes": []}
+
+
+@router.put("/venues/{venue_id}/layout")
+def update_drawn_venue(venue_id: uuid.UUID, body: VenueLayoutIn, db: Session = Depends(get_db),
+                       admin: AdminUser = Depends(current_admin), s: Settings = Depends(get_settings)):
+    v = db.get(Venue, venue_id)
+    if v is None:
+        raise HTTPException(404, "Gedung tidak ditemukan")
+    try:
+        v.name, v.address = body.name.strip(), (body.address or "").strip() or None
+        notes = layout.save_layout(db, v, body.layout, body.seats, default_prices(db, s))
+        log(db, admin.email, "VENUE_LAYOUT_UPDATED", venue=v.name, seats=len(body.seats))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"id": v.id, "notes": notes}
+
+
+@router.delete("/venues/{venue_id}")
+def delete_venue(venue_id: uuid.UUID, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin)):
+    v = db.get(Venue, venue_id)
+    if v is None:
+        raise HTTPException(404, "Gedung tidak ditemukan")
+    if db.scalar(select(func.count()).select_from(Show).where(Show.venue_id == v.id)):
+        raise HTTPException(409, "Gedung ini dipakai jadwal. Hapus jadwalnya dulu.")
+    db.execute(delete(Seat).where(Seat.venue_id == v.id))
+    db.delete(v)
+    log(db, admin.email, "VENUE_DELETED", venue=v.name)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/events")
@@ -124,10 +185,7 @@ def create_show(body: ShowCreate, db: Session = Depends(get_db), admin: AdminUse
                 sales_open_at=body.sales_open_at, sales_close_at=body.sales_close_at, status=ShowStatus.DRAFT)
     db.add(show)
     db.flush()
-    for seat in venue.seats:
-        if seat.seat_class not in prices:
-            raise HTTPException(422, f"Harga untuk kelas {seat.seat_class} belum diatur")
-        db.add(ShowSeat(show_id=show.id, seat_id=seat.id, price=prices[seat.seat_class]))
+    layout.create_show_inventory(db, show, venue, prices)
     log(db, admin.email, "SHOW_CREATED", event_id=body.event_id, show=show.id)
     db.commit()
     return {"id": show.id}
