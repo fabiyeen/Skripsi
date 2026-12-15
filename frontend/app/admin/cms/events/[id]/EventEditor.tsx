@@ -159,7 +159,7 @@ function ShowEditor({ show, onChanged, say }: { show: AdminShowDetail; onChanged
       <div className="price-grid" style={{ marginTop: "0.9rem" }}>
         {show.prices.map((p) => (
           <label key={p.seat_class}>{CLASS_LABEL(p.seat_class)} (Rp)
-            <input type="number" min={1} step={1000} inputMode="numeric" required value={prices[p.seat_class] ?? ""}
+            <input type="number" min={1} step={1} inputMode="numeric" required value={prices[p.seat_class] ?? ""}
               onChange={(e) => setPrices({ ...prices, [p.seat_class]: e.target.value })} />
             <span className="hint">{p.seats} kursi · {p.sold_or_held} terjual/ditahan · sekarang {rupiah(p.price)}</span>
           </label>
@@ -221,7 +221,7 @@ function NewShow({ eventId, venues, defaults, onCreated, say }: {
       <div className="price-grid" style={{ marginTop: "0.9rem" }}>
         {venue?.seat_classes.map((c) => (
           <label key={c}>{CLASS_LABEL(c)} (Rp)
-            <input type="number" min={1} step={1000} inputMode="numeric" required value={priceOf(c)} onChange={(e) => setPrices({ ...prices, [c]: e.target.value })} />
+            <input type="number" min={1} step={1} inputMode="numeric" required value={priceOf(c)} onChange={(e) => setPrices({ ...prices, [c]: e.target.value })} />
           </label>
         ))}
       </div>

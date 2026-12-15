@@ -187,7 +187,7 @@ function SiteForm({ site, onSave }: { site: SiteContent; onSave: (p: Record<stri
         <div className="price-grid">
           {site.seat_classes.map((c) => (
             <label key={c}>{CLASS_LABEL(c)} (Rp)
-              <input type="number" min={1} step={1000} inputMode="numeric" required value={prices[c] ?? ""} onChange={(e) => setPrices({ ...prices, [c]: e.target.value })} />
+              <input type="number" min={1} step={1} inputMode="numeric" required value={prices[c] ?? ""} onChange={(e) => setPrices({ ...prices, [c]: e.target.value })} />
             </label>
           ))}
         </div>
