@@ -9,8 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
-from .auth import hash_password
-from .config import get_settings
+from .auth import hash_password, verify_password
+from .config import get_settings, is_production, production_problems
 from .db import Base, SessionLocal, engine
 from .models import AdminRole, AdminUser
 from .routers import admin, cms, payments, public
@@ -30,6 +30,31 @@ def init_db() -> None:
             db.add(AdminUser(full_name="Admin", email=s.bootstrap_admin_email.lower(),
                              password_hash=hash_password(s.bootstrap_admin_password), role=AdminRole.OWNER))
             db.commit()
+
+
+def weak_admin_accounts() -> list[str]:
+    """Admin accounts whose password is still a well-known one (e.g. the old default
+    admin123, which is written in the public repo)."""
+    with SessionLocal() as db:
+        return [a.email for a in db.scalars(select(AdminUser))
+                if any(verify_password(p, a.password_hash) for p in ("admin123", "admin", "password"))]
+
+
+def check_security() -> None:
+    """Refuse to start a public (production) server with known secrets or the mock
+    gateway. On a laptop only warn, so local development stays easy."""
+    s = get_settings()
+    problems = production_problems(s)
+    weak = weak_admin_accounts()
+    if weak:
+        problems.append(f"admin account(s) {', '.join(weak)} still use a well-known password; change it with "
+                        "`python -m app.set_password <email>`")
+    if not problems:
+        return
+    if is_production(s):
+        raise RuntimeError("Refusing to start in production (see docs/security.md):\n- " + "\n- ".join(problems))
+    for p in problems:
+        logger.warning("SECURITY (ok on a laptop, must be fixed before deploying): %s", p)
 
 
 async def expiry_loop() -> None:
@@ -73,6 +98,7 @@ async def payment_poll_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    check_security()
     s = get_settings()
     tasks = []
     if s.run_background_jobs:
@@ -85,9 +111,16 @@ async def lifespan(app: FastAPI):
         t.cancel()
 
 
-app = FastAPI(title="Sistem Tiket Teater", version="0.1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Process-Time-Ms"])
+_prod = is_production(get_settings())
+# The API explorer (/docs) is handy on a laptop; on the public server it stays off.
+app = FastAPI(title="Sistem Tiket Teater", version="0.1.0", lifespan=lifespan,
+              docs_url=None if _prod else "/docs", redoc_url=None if _prod else "/redoc",
+              openapi_url=None if _prod else "/openapi.json")
+# Admin login uses a Bearer token, not cookies, so the browser never needs to send
+# credentials cross-site (allow_credentials=False).
+app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=False,
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Authorization", "Content-Type"], expose_headers=["X-Process-Time-Ms"])
 
 
 @app.middleware("http")
@@ -97,6 +130,10 @@ async def timing(request: Request, call_next):
     response = await call_next(request)
     ms = (time.perf_counter() - t0) * 1000
     response.headers["X-Process-Time-Ms"] = f"{ms:.1f}"
+    # Basic hardening headers: no MIME sniffing of uploads, no framing of API answers.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     logger.info("%s %s %d %.1fms", request.method, request.url.path, response.status_code, ms)
     return response
 

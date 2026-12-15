@@ -95,3 +95,9 @@ Both are visible on the admin dashboard and at `GET /api/admin/metrics?event_id=
 
 See [docs/after-interview.md](docs/after-interview.md) for the list of assumptions and
 exactly where each one is changed.
+
+## Security and deploying
+
+See [docs/security.md](docs/security.md) for the security review, what each protection
+does, and the checklist of settings to change before deploying. In production
+(`APP_ENV=production`) the backend refuses to start with the default secrets.

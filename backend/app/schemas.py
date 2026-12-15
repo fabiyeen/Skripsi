@@ -9,17 +9,23 @@ from pydantic import BaseModel, EmailStr, Field
 Price = Annotated[Decimal, Field(gt=0, le=100_000_000, decimal_places=2)]
 
 
+# No control characters (newlines, tabs...): names end up in email headers and CSVs.
+NO_CONTROL = r"^[^\x00-\x1f\x7f]*$"
+
+
 class BuyerIn(BaseModel):
-    full_name: str = Field(min_length=2, max_length=120)
+    full_name: str = Field(min_length=2, max_length=120, pattern=NO_CONTROL)
     email: EmailStr
     phone_wa: str | None = Field(None, max_length=30, pattern=r"^[0-9+\-\s]*$")
 
 
 class OrderCreate(BaseModel):
     show_id: uuid.UUID
-    show_seat_ids: list[uuid.UUID]
+    show_seat_ids: list[uuid.UUID] = Field(max_length=50)
     buyer: BuyerIn
-    extra_fields: dict[str, str] = {}
+    # Answers to the extra form questions; keys are checked against FORM_EXTRA_FIELDS.
+    extra_fields: dict[Annotated[str, Field(max_length=50)], Annotated[str, Field(max_length=500)]] = \
+        Field(default={}, max_length=20)
 
 
 class OrderCreated(BaseModel):
@@ -105,8 +111,8 @@ class AdminOrderOut(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=256)
 
 
 class VenueCreate(BaseModel):

@@ -62,6 +62,10 @@ BASE = f"http://127.0.0.1:{PORT}"
 os.environ["DATABASE_URL"] = DB_URL
 os.environ["JWT_SECRET"] = JWT_SECRET
 os.environ["PAYMENT_GATEWAY"] = "mock"
+# The benchmark is one machine playing many buyers, so the per-IP/per-email abuse
+# limits would stop it; they are switched off for the measurement only.
+os.environ["RATE_LIMIT_ENABLED"] = "false"
+os.environ["MAX_ACTIVE_ORDERS_PER_EMAIL"] = "0"
 
 import httpx  # noqa: E402
 from sqlalchemy import func, select, text  # noqa: E402

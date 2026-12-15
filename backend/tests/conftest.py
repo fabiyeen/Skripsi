@@ -7,6 +7,11 @@ os.environ["PAYMENT_GATEWAY"] = "mock"
 os.environ["EMAIL_BACKEND"] = "console"
 os.environ["EMAIL_OUTBOX_DIR"] = tempfile.mkdtemp(prefix="outbox-")
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="uploads-")
+# Abuse limits are off for the normal tests (they place many orders from one "IP" and
+# one email); tests/test_security.py switches them on.
+os.environ["RATE_LIMIT_ENABLED"] = "false"
+os.environ["MAX_ACTIVE_ORDERS_PER_EMAIL"] = "0"
+os.environ.pop("APP_ENV", None)
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -14,6 +19,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app, init_db  # noqa: E402
+from app.ratelimit import limiter  # noqa: E402
 from app.seed import main as seed  # noqa: E402
 
 
@@ -22,6 +28,7 @@ def fresh_db():
     Base.metadata.drop_all(engine)
     init_db()
     seed()
+    limiter.reset()
     yield
     get_settings.cache_clear()
 
