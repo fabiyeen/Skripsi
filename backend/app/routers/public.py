@@ -17,7 +17,7 @@ from ..schemas import OrderCreate, OrderCreated, OrderOut, QrisOut, ShowDetail, 
 from ..services import booking
 from ..services.site import site_content
 from ..services.tickets import deliver_order
-from .common import load_seats, seat_out, show_summary
+from .common import load_seats, public_layout, seat_out, show_summary
 
 router = APIRouter(prefix="/api", tags=["public"])
 
@@ -58,7 +58,8 @@ def get_show(show_id: str, db: Session = Depends(get_db)):
     if show is None or show.status == ShowStatus.DRAFT:
         raise HTTPException(404, "Pertunjukan tidak ditemukan")
     seats = load_seats(db, show.id)
-    return ShowDetail(**show_summary(show, seats).model_dump(), seats=[seat_out(s) for s in seats])
+    return ShowDetail(**show_summary(show, seats).model_dump(), seats=[seat_out(s) for s in seats],
+                      layout=public_layout(show))
 
 
 @router.post("/orders", response_model=OrderCreated, status_code=201,

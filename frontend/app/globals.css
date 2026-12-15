@@ -646,7 +646,6 @@ textarea { resize: vertical; min-height: 7rem; line-height: 1.55; }
 
 /* zoom: on phones the default map fits the screen; "Perbesar" gives finger-sized seats */
 .zoom-toggle { padding-left: 0.5rem; padding-right: 0.5rem; }
-@media (min-width: 720px) { .zoom-toggle, .scroll-hint { display: none; } }
 @media (max-width: 719px) {
   .seatmap.zoomed .seat { width: 34px; height: 34px; font-size: 0.72rem; border-radius: 8px 8px 4px 4px; }
   .seatmap.zoomed .seatrow { gap: 6px; margin-bottom: 7px; }
@@ -687,3 +686,121 @@ dialog.modal h3 { margin-bottom: 0.4rem; }
 .skip-link { position: absolute; left: 1rem; top: -3rem; z-index: 100; background: var(--gold); color: var(--gold-ink); padding: 0.5rem 0.9rem; border-radius: 0 0 8px 8px; font-weight: 600; text-decoration: none; }
 .skip-link:focus { top: 0; }
 main:focus { outline: none; }
+
+/* ==========================================================================
+   Drawn seat map (SVG). Each class has its own colour (--c); the seat is a dark
+   tint of it with a coloured edge, so status colours (gold = yours, striped =
+   being booked, dark = sold) still read clearly on top.
+   ========================================================================== */
+.seatmap { overflow: auto; max-height: 78vh; }
+.seatmap:not(.zoomed) { overflow-y: hidden; }
+.smap { display: block; margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.smap-stage path { fill: rgba(201, 162, 74, 0.16); stroke: var(--gold); stroke-width: 1.5; }
+.smap-stage text { fill: var(--gold-2); font-size: 12px; letter-spacing: 0.4em; font-weight: 600; }
+.smap-text { fill: var(--gold); letter-spacing: 0.2em; font-weight: 600; text-transform: uppercase; }
+.smap-row { fill: var(--muted); font-size: 11px; font-weight: 700; }
+.smap-seat { cursor: pointer; outline: none; }
+.smap-seat rect { --c: #3f7a5c; fill: color-mix(in srgb, var(--c) 26%, #0d0c0a); stroke: var(--c); stroke-width: 1.4; transition: fill 0.12s ease; }
+.smap-seat text { fill: color-mix(in srgb, var(--c, #3f7a5c) 35%, #f4ecd9); font-size: 9.5px; font-weight: 700; pointer-events: none; }
+.smap-seat rect + text { fill: #e9e0cb; }
+.smap-seat:hover:not([aria-disabled="true"]) rect, .smap-seat:focus-visible rect { fill: color-mix(in srgb, var(--c) 55%, #0d0c0a); stroke: var(--gold-2); }
+.smap-seat:focus-visible rect { stroke-width: 2.6; }
+.smap-seat[aria-disabled="true"] { cursor: not-allowed; }
+.smap-seat.admin { cursor: pointer; }
+.smap-seat.HELD rect { fill: #33270f; stroke: #8a6c2a; stroke-dasharray: 3 2; }
+.smap-seat.HELD text { fill: #a8915c; }
+.smap-seat.BOOKED rect { fill: #24201b; stroke: #3a342b; }
+.smap-seat.BOOKED text { fill: #5d564b; }
+.smap-seat.selected rect { fill: var(--gold-2); stroke: #fff3cf; stroke-width: 2; }
+.smap-seat.selected text { fill: var(--gold-ink); }
+.smap-seat.checked rect { stroke: var(--ok); stroke-width: 2.4; }
+.smap-seat.picked rect { stroke: var(--cream); stroke-width: 3; }
+.smap-seat.flash rect { animation: seatflash 1.6s ease; }
+@keyframes seatflash { 0%, 40% { stroke: #fff; stroke-width: 3.5; } 100% { } }
+.legend .l-class { --c: #3f7a5c; background: color-mix(in srgb, var(--c) 30%, #0d0c0a); border-color: var(--c); }
+.legend b { color: var(--gold-2); font-weight: 600; margin-left: 0.15rem; }
+.smap-tick circle { fill: var(--ink); stroke: var(--gold-2); stroke-width: 1; }
+.smap-tick path { fill: none; stroke: var(--gold-2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.smap-seat.BOOKED line { stroke: #4a4338; stroke-width: 1.2; }
+
+/* ==========================================================================
+   Venue seat editor (Admin > Konten > Gedung)
+   ========================================================================== */
+.ved { display: flex; flex-direction: column; height: 100dvh; background: var(--ink); }
+.ved-top { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--line); background: var(--ink-2); flex-wrap: wrap; }
+.ved-name { max-width: 320px; font-family: var(--serif); font-size: 1.05rem; padding: 0.4rem 0.6rem; }
+.ved-count { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.ved-count b { color: var(--gold-2); font-size: 1rem; }
+.ved-alert { margin: 0.5rem 0.9rem 0; display: flex; gap: 0.5rem; align-items: flex-start; }
+.ved-alert > button { margin-left: auto; }
+.ved-body { flex: 1; display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
+.ved-canvas-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ved-tools { display: flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.ved-tools .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; overflow: hidden; }
+.ved-tools .seg button { background: transparent; border: 0; border-radius: 0; color: var(--cream); padding: 0.35rem 0.8rem; font-size: 0.82rem; min-height: 0; }
+.ved-tools .seg button.on { background: var(--gold); color: var(--gold-ink); }
+.ved-canvas { position: relative; flex: 1; min-height: 360px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, rgba(201, 162, 74, 0.08), transparent 60%), #0e0d0b; }
+.ved-canvas svg { display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.ved-canvas.mode-kursi svg { cursor: crosshair; }
+.ved-hint { position: absolute; left: 0.8rem; bottom: 0.6rem; right: 0.8rem; color: #8d8370; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.ved-frame { fill: rgba(201, 162, 74, 0.02); stroke: transparent; stroke-width: 1.5; cursor: move; vector-effect: non-scaling-stroke; }
+.mode-blok .ved-frame:hover { stroke: rgba(201, 162, 74, 0.35); stroke-dasharray: 5 4; }
+.ved-frame.on { stroke: var(--gold); stroke-dasharray: 6 4; fill: rgba(201, 162, 74, 0.06); }
+.mode-kursi .ved-frame { pointer-events: none; }
+.ved-handle { fill: var(--gold); stroke: var(--ink); stroke-width: 2; cursor: grab; vector-effect: non-scaling-stroke; }
+.ved-handle-line { stroke: var(--gold); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ved-seat { cursor: move; }
+.mode-kursi .ved-seat { cursor: pointer; }
+.ved-seat.removed rect { fill: transparent !important; stroke: #6b6150; stroke-dasharray: 3 3; }
+.ved-seat.sel rect { stroke: #fff6dc; stroke-width: 2.6; fill: color-mix(in srgb, var(--c) 60%, #0d0c0a); }
+.ved-seat.dup rect { stroke: #e0564a; stroke-width: 2.6; }
+.ved-lock { fill: var(--gold-2); stroke: var(--ink); stroke-width: 1; }
+.ved-stage, .ved-label { cursor: move; }
+.ved-stage.on path { stroke: #fff6dc; stroke-width: 2.5; }
+.ved-label.on { fill: #fff6dc; text-decoration: underline; }
+.ved-marquee { fill: rgba(201, 162, 74, 0.1); stroke: var(--gold); stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ved-panel { border-left: 1px solid var(--line); background: var(--ink-2); overflow-y: auto; padding: 0.9rem 1rem 2rem; }
+.ved-panel section { margin-bottom: 1.3rem; }
+.ved-panel h4 { margin: 0 0 0.7rem; font-size: 1rem; }
+.ved-panel h5 { margin: 1rem 0 0.5rem; font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); font-family: var(--sans); }
+.ved-panel label { font-size: 0.82rem; }
+.ved-panel input, .ved-panel select { padding: 0.4rem 0.55rem; font-size: 0.9rem; }
+.ved-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.6rem; }
+.ved-slider b { color: var(--gold-2); float: right; font-weight: 600; }
+.ved-slider input[type="range"] { width: 100%; padding: 0; accent-color: var(--gold); border: 0; background: transparent; box-shadow: none; }
+.ved-panel label.check { display: flex; gap: 0.5rem; align-items: center; margin: 0.2rem 0 0.6rem; }
+.ved-panel label.check input { width: auto; }
+.ved-class { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
+.ved-class input[type="color"] { width: 34px; height: 32px; padding: 2px; border-radius: 8px; cursor: pointer; }
+.ved-help ol { padding-left: 1.1rem; margin: 0; display: grid; gap: 0.35rem; }
+.ved-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.ved-template { white-space: normal; display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; text-align: left; padding: 0.9rem; height: auto;
+  background: var(--ink-2); color: var(--cream); border: 1px solid var(--line-2); border-radius: var(--radius); }
+.ved-template:hover { border-color: var(--gold); transform: translateY(-2px); }
+.ved-template svg { width: 100%; height: 130px; background: #0e0d0b; border-radius: 8px; margin-bottom: 0.3rem; }
+.ved-template .tpl-stage { fill: rgba(201, 162, 74, 0.3); stroke: var(--gold); stroke-width: 3; }
+.modal-back { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.75); display: grid; place-items: center; padding: 1rem; overflow-y: auto; }
+@media (max-width: 860px) {
+  .ved { height: auto; min-height: 100dvh; }
+  .ved-body { grid-template-columns: 1fr; }
+  .ved-canvas { height: 62vh; flex: none; }
+  .ved-panel { border-left: 0; border-top: 1px solid var(--line); }
+  .ved-hint { display: none; }
+}
+
+/* venue list + class painter */
+.venue-row { display: flex; align-items: center; gap: 0.9rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+.venue-row:last-child { border-bottom: 0; }
+.venue-row > svg { width: 92px; height: 58px; background: #0e0d0b; border-radius: 6px; flex: 0 0 auto; }
+.class-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.35rem; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.25); }
+.painter-classes { display: grid; gap: 0.5rem; }
+.painter-class { display: grid; grid-template-columns: auto 34px minmax(120px, 1fr) 150px auto auto; gap: 0.5rem; align-items: center;
+  padding: 0.45rem 0.6rem; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--ink-3); }
+.painter-class.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(201, 162, 74, 0.2); }
+.painter-class input { padding: 0.35rem 0.5rem; }
+.painter-class input[type="color"] { width: 34px; height: 32px; padding: 2px; }
+.painter-class input[type="radio"] { width: auto; accent-color: var(--gold); }
+@media (max-width: 640px) { .painter-class { grid-template-columns: auto 34px 1fr; } .painter-class .pc-price { grid-column: 2 / -1; } }
+.painter-map svg { cursor: crosshair; touch-action: none; }
+.painter-map .smap-seat.dim { opacity: 0.45; }

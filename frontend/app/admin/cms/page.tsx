@@ -21,7 +21,6 @@ export default function CmsHome() {
   const [site, setSite] = useState<SiteContent | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [venue, setVenue] = useState({ name: "", address: "", rows: "A-H", seats_per_row: "12", vip_rows: "A,B" });
 
   const load = useCallback(() => {
     api<AdminEvent[]>("/api/admin/events", { admin: true }).then(setEvents);
@@ -45,28 +44,6 @@ export default function CmsHome() {
       await api("/api/admin/site", { method: "PUT", admin: true, body: JSON.stringify(patch) });
       load();
       say(true, text);
-    } catch (err) { say(false, (err as Error).message); }
-  }
-
-  async function createVenue(e: React.FormEvent) {
-    e.preventDefault();
-    // "A-H" or "A,B,C" -> ["A", ..., "H"]
-    const parse = (v: string) => v.split(",").flatMap((part) => {
-      const [a, b] = part.trim().toUpperCase().split("-").map((x) => x.trim());
-      if (!a) return [];
-      if (!b) return [a];
-      const out = [];
-      for (let c = a.charCodeAt(0); c <= b.charCodeAt(0); c++) out.push(String.fromCharCode(c));
-      return out;
-    });
-    try {
-      await api("/api/admin/venues", {
-        method: "POST", admin: true,
-        body: JSON.stringify({ name: venue.name, address: venue.address || null, rows: parse(venue.rows), seats_per_row: Number(venue.seats_per_row), vip_rows: parse(venue.vip_rows) }),
-      });
-      setVenue({ ...venue, name: "", address: "" });
-      load();
-      say(true, "Gedung ditambahkan.");
     } catch (err) { say(false, (err as Error).message); }
   }
 
@@ -120,32 +97,30 @@ export default function CmsHome() {
 
         {/* ---------- venues ---------- */}
         <section className="card">
-          <div className="card-title"><h3>Gedung</h3><span className="spacer" /><span className="muted small">Denah kursi dibuat sekali per gedung</span></div>
-          <div className="cms-list">
-            {venues.map((v) => (
-              <div key={v.id} className="muted small">
-                <b style={{ color: "var(--cream)" }}>{v.name}</b> · {v.seat_count} kursi · kelas {v.seat_classes.map(CLASS_LABEL).join(", ")}{v.address ? ` · ${v.address}` : ""}
+          <div className="card-title"><h3>Gedung & denah kursi</h3><span className="spacer" />
+            <Link className="btn sm" href="/admin/cms/venues/baru"><Icon name="plus" size={14} /> Tambah gedung</Link></div>
+          {venues.length === 0 && <p className="muted">Belum ada gedung. Tambahkan gedung lalu gambar denah kursinya.</p>}
+          {venues.map((v) => (
+            <div key={v.id} className="venue-row">
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <b>{v.name}</b>
+                <div className="muted small">
+                  {v.seat_count} kursi · {v.show_count} jadwal{v.address ? ` · ${v.address}` : ""}
+                </div>
+                <div className="small" style={{ marginTop: "0.2rem" }}>
+                  {v.seat_classes.map((c) => <span key={c} style={{ marginRight: "0.8rem" }}><i className="class-dot" style={{ background: v.class_colors?.[c] ?? "#3f7a5c" }} />{CLASS_LABEL(c)}</span>)}
+                </div>
               </div>
-            ))}
-          </div>
-          <details className="cms-section" style={{ marginTop: "1rem" }}>
-            <summary>Tambah gedung</summary>
-            <form onSubmit={createVenue} style={{ marginTop: "0.9rem" }}>
-              <div className="row">
-                <label style={{ flex: "2 1 220px" }}>Nama gedung<input required value={venue.name} onChange={(e) => setVenue({ ...venue, name: e.target.value })} /></label>
-                <label style={{ flex: "3 1 260px" }}>Alamat<input value={venue.address} onChange={(e) => setVenue({ ...venue, address: e.target.value })} /></label>
-              </div>
-              <div className="row">
-                <label style={{ flex: "1 1 140px" }}>Baris<input required value={venue.rows} onChange={(e) => setVenue({ ...venue, rows: e.target.value })} />
-                  <span className="hint">mis. A-H atau A,B,C</span></label>
-                <label style={{ flex: "1 1 140px" }}>Kursi per baris<input required type="number" min={1} max={100} value={venue.seats_per_row} onChange={(e) => setVenue({ ...venue, seats_per_row: e.target.value })} /></label>
-                <label style={{ flex: "1 1 140px" }}>Baris VIP<input value={venue.vip_rows} onChange={(e) => setVenue({ ...venue, vip_rows: e.target.value })} />
-                  <span className="hint">kosongkan kalau tidak ada</span></label>
-              </div>
-              <p className="muted tiny">Denah tidak bisa diubah setelah dipakai jadwal. Denah yang tidak kotak (tangga, lorong) perlu diatur langsung di database.</p>
-              <button type="submit"><Icon name="plus" /> Tambah gedung</button>
-            </form>
-          </details>
+              <Link className="btn secondary sm" href={`/admin/cms/venues/${v.id}`}><Icon name="edit" size={14} /> Edit denah</Link>
+              {v.show_count === 0 && (
+                <button type="button" className="ghost sm" aria-label={`Hapus gedung ${v.name}`} onClick={async () => {
+                  if (!window.confirm(`Hapus gedung "${v.name}" beserta denahnya?`)) return;
+                  try { await api(`/api/admin/venues/${v.id}`, { method: "DELETE", admin: true }); load(); say(true, "Gedung dihapus."); }
+                  catch (err) { say(false, (err as Error).message); }
+                }}><Icon name="trash" size={14} /></button>
+              )}
+            </div>
+          ))}
         </section>
       </div>
     </>

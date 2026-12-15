@@ -30,6 +30,7 @@ from ..models import (
     utcnow,
 )
 from .audit import log
+from .layout import display_name
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ def _ticket_html(i: int, t: Ticket, title: str, date: str, time: str, venue: str
   style="background:{PAPER};border-radius:10px;margin:0 0 16px;border-collapse:separate">
  <tr>
   <td style="padding:20px 20px 16px;vertical-align:top;font-family:{SANS};color:{INK}">
-   <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#7a6a4a">E-tiket &middot; {escape(seat.seat_class)}</div>
+   <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#7a6a4a">E-tiket &middot; {escape(display_name(t.order_item.show_seat.class_name))}</div>
    <div style="font-family:{SERIF};font-size:22px;line-height:1.2;margin:6px 0 12px">{escape(title)}</div>
    <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;color:{INK}">
     <tr><td style="padding:2px 14px 2px 0;color:#7a6a4a">Tanggal</td><td><b>{date}</b></td></tr>

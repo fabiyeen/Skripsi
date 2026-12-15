@@ -158,7 +158,7 @@ function ShowEditor({ show, onChanged, say }: { show: AdminShowDetail; onChanged
       </div>
       <div className="price-grid" style={{ marginTop: "0.9rem" }}>
         {show.prices.map((p) => (
-          <label key={p.seat_class}>{CLASS_LABEL(p.seat_class)} (Rp)
+          <label key={p.seat_class}><i className="class-dot" style={{ background: p.color ?? "#3f7a5c" }} />{CLASS_LABEL(p.seat_class)} (Rp)
             <input type="number" min={1} step={1} inputMode="numeric" required value={prices[p.seat_class] ?? ""}
               onChange={(e) => setPrices({ ...prices, [p.seat_class]: e.target.value })} />
             <span className="hint">{p.seats} kursi · {p.sold_or_held} terjual/ditahan · sekarang {rupiah(p.price)}</span>
@@ -167,7 +167,8 @@ function ShowEditor({ show, onChanged, say }: { show: AdminShowDetail; onChanged
       </div>
       <div className="form-actions">
         <button type="button" className="sm" disabled={busy || !priceChanged || Object.values(prices).some((v) => !v || Number(v) <= 0)} onClick={savePrices}>Simpan harga</button>
-        <Link className="btn ghost sm" href={`/admin/shows/${show.id}`}>Kursi & pembeli <Icon name="arrow" size={14} /></Link>
+        <Link className="btn secondary sm" href={`/admin/cms/shows/${show.id}/kelas`}><Icon name="seat" size={14} /> Kelas & kursi</Link>
+        <Link className="btn ghost sm" href={`/admin/shows/${show.id}`}>Pembeli <Icon name="arrow" size={14} /></Link>
         <span className="spacer" />
         {show.order_count === 0 && <button type="button" className="danger sm" disabled={busy} onClick={remove}><Icon name="trash" size={14} /> Hapus jadwal</button>}
       </div>
@@ -185,7 +186,10 @@ function NewShow({ eventId, venues, defaults, onCreated, say }: {
   const venue = venues.find((v) => v.id === (venueId || venues[0]?.id));
 
   // typed prices win; otherwise prefill with the default price for that seat class
-  const priceOf = (c: string) => prices[c] ?? (defaults[c] ? String(Number(defaults[c])) : "");
+  // same name ignoring case, and "REGULAR" = "Reguler" (the old default class name)
+  const norm = (n: string) => (["regular", "reguler"].includes(n.trim().toLowerCase()) ? "reguler" : n.trim().toLowerCase());
+  const defaultOf = (c: string) => defaults[c] ?? Object.entries(defaults).find(([k]) => norm(k) === norm(c))?.[1];
+  const priceOf = (c: string) => prices[c] ?? (defaultOf(c) ? String(Number(defaultOf(c))) : "");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -220,7 +224,7 @@ function NewShow({ eventId, venues, defaults, onCreated, say }: {
       </div>
       <div className="price-grid" style={{ marginTop: "0.9rem" }}>
         {venue?.seat_classes.map((c) => (
-          <label key={c}>{CLASS_LABEL(c)} (Rp)
+          <label key={c}><i className="class-dot" style={{ background: venue.class_colors?.[c] ?? "#3f7a5c" }} />{CLASS_LABEL(c)} (Rp)
             <input type="number" min={1} step={1} inputMode="numeric" required value={priceOf(c)} onChange={(e) => setPrices({ ...prices, [c]: e.target.value })} />
           </label>
         ))}
