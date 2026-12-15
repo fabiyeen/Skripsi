@@ -189,7 +189,11 @@ function NewShow({ eventId, venues, defaults, onCreated, say }: {
   // same name ignoring case, and "REGULAR" = "Reguler" (the old default class name)
   const norm = (n: string) => (["regular", "reguler"].includes(n.trim().toLowerCase()) ? "reguler" : n.trim().toLowerCase());
   const defaultOf = (c: string) => defaults[c] ?? Object.entries(defaults).find(([k]) => norm(k) === norm(c))?.[1];
-  const priceOf = (c: string) => prices[c] ?? (defaultOf(c) ? String(Number(defaultOf(c))) : "");
+  // typed price, else the venue's default price for that class, else the site default
+  const priceOf = (c: string) => {
+    const d = venue?.class_prices?.[c] ?? defaultOf(c);
+    return prices[c] ?? (d ? String(Number(d)) : "");
+  };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

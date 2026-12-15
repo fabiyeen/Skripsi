@@ -4,7 +4,13 @@
 
 **Gedung & denah kursi → Tambah gedung / Edit denah** opens a full-screen editor.
 
-- Start from a template (Kosong, Persegi, Teater melengkung, Tengah + dua sayap, Lantai + balkon).
+- Start from a real venue or a general template. **Gedung Kesenian Jakarta** is redrawn from
+  public seat plans of shows held there (rows A–T with a centre aisle, side boxes CC/DD,
+  balcony BB/AA, Gold/Silver/Bronze, about 470 seats; GKJ is listed at 475). It is an
+  approximation: check seat counts and numbers with the venue. Teater Besar and Teater Kecil
+  (TIM) are not included: no public seat plan was found (only Teater Besar's capacity,
+  1,200 seats over 3 levels). Send a photo of their plan to add them.
+- General templates: Kosong, Persegi, Teater melengkung, Tengah + dua sayap, Lantai + balkon.
 - **Blok** mode: add straight or curved blocks of rows. Per block: rows, seats per row,
   curve (0–180°), rotation (slider or the gold handle above the block, Shift = 15° steps),
   seat and row spacing, aisles ("Lorong setelah kursi ke-"), staggered rows, row letters
@@ -21,6 +27,10 @@ Venues already in use: a seat that is in any order (or held/sold now) shows a go
 It can be moved but not removed or renumbered (tickets print its label); the server refuses
 such a save. New seats are added to every show of the venue. Shows with no orders yet
 follow the venue's classes again after a redraw; shows with orders keep their own classes.
+
+**Default prices per class on the venue**: in the editor, "Kelas kursi" has a "Harga bawaan"
+per class. A new show is prefilled with it (falling back to the site-wide default prices);
+each show can still change it.
 
 **Seat classes per show**: production page → schedule → **Kelas & kursi**. Rename, add,
 recolour, re-price and delete classes for that show only, and paint seats into a class

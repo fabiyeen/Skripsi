@@ -98,6 +98,27 @@ def venue_colors(venue: Venue) -> dict[str, str]:
     return out
 
 
+def venue_prices(venue: Venue) -> dict[str, Decimal]:
+    """Class name -> default price set on the venue drawing (classes without one are left out)."""
+    out = {}
+    for c in (venue.layout or {}).get("classes", []) or []:
+        if not isinstance(c, dict) or not isinstance(c.get("name"), str):
+            continue
+        try:
+            p = Decimal(str(c.get("price")))
+        except Exception:
+            continue
+        if p.is_finite() and 0 < p <= 100_000_000:
+            out[c["name"]] = p.quantize(Decimal("1"))
+    return out
+
+
+def show_default_prices(venue: Venue, site_prices: dict[str, Decimal]) -> dict[str, Decimal]:
+    """Prices for a new show in this venue: the venue's own default per class, else the
+    site-wide default (Konten > Harga bawaan / SEAT_PRICES)."""
+    return {**site_prices, **venue_prices(venue)}
+
+
 def _color_for(name: str, known: dict[str, str], used: list[str]) -> str:
     if name in known:
         return known[name]
@@ -357,6 +378,7 @@ def save_layout(db: Session, venue: Venue, doc: dict, seats_in: list, default_pr
     # follow the venue's classes again (so setting up before sales is easy); shows
     # with orders keep their own classes and the new seats go to the matching class.
     colors = venue_colors(venue)
+    default_prices = show_default_prices(venue, default_prices)
     shows = db.scalars(select(Show).where(Show.venue_id == venue.id)).all()
     from ..models import Order  # local import: avoid a cycle in type checkers
 

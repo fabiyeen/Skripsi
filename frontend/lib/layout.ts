@@ -9,7 +9,8 @@
  * the geometry. Units: layout units, 1 unit = 1 px at 100 % zoom.
  */
 
-export interface LayoutClass { name: string; color: string }
+/** price = default price (rupiah) for new shows in this venue; each show can change it */
+export interface LayoutClass { name: string; color: string; price?: number | null }
 export interface SeatOverride { dx?: number; dy?: number; removed?: boolean; cls?: string }
 export interface Block {
   id: string;
@@ -20,6 +21,10 @@ export interface Block {
   seatGap: number;               // between seat centres in a row
   rowGap: number;                // between rows
   curve: number;                 // degrees of arc of the front row; 0 = straight
+  /** curved rows: "even" keeps the same seat spacing in every row (back rows span a
+   * smaller angle, like most halls); "radial" (older drawings) keeps the angles, so
+   * back rows spread out */
+  spacing?: "even" | "radial";
   aisles: number[];              // column indexes (0-based) followed by an aisle
   stagger?: boolean;             // every other row shifted half a seat
   rowLabels?: string[] | null;   // custom row names; otherwise from rowStart
@@ -93,7 +98,7 @@ export function localSeat(b: Block, xs: number[], r: number, c: number): { x: nu
   const theta = rad(Math.max(1, Math.min(300, b.curve)));
   const r0 = span / theta;
   const radius = r0 + r * b.rowGap;
-  const phi = lx / r0;
+  const phi = b.spacing === "even" ? lx / radius : lx / r0;
   lx = radius * Math.sin(phi);
   return { x: lx, y: radius * Math.cos(phi) - r0, rot: (-phi * 180) / Math.PI };
 }
@@ -165,7 +170,7 @@ export const newId = (p = "b") => `${p}${Date.now().toString(36)}${(counter++).t
 export function newBlock(partial: Partial<Block> = {}): Block {
   return {
     id: newId(), x: 0, y: 0, rotation: 0, rows: 5, seatsPerRow: 10, seatGap: 32, rowGap: 36, curve: 0,
-    aisles: [], stagger: false, rowLabels: null, rowStart: "A", numberStart: 1, numberDir: "ltr", skipRemoved: true,
+    aisles: [], stagger: false, spacing: "even", rowLabels: null, rowStart: "A", numberStart: 1, numberDir: "ltr", skipRemoved: true,
     section: "", seatClass: "Reguler", overrides: {}, ...partial,
   };
 }
@@ -180,7 +185,71 @@ export function emptyDoc(): LayoutDoc {
 }
 
 /** Starting points for a new venue. */
-export const TEMPLATES: { id: string; name: string; desc: string; make: () => LayoutDoc }[] = [
+export interface Template { id: string; name: string; desc: string; make: () => LayoutDoc; venueName?: string; real?: boolean }
+
+/** Remove seats at both outer ends of a row so `perSide` seats remain on each side
+ * of a centre aisle (block of 2 x half seats with the aisle after the left half). */
+function keepPerSide(b: Block, r: number, half: number, perSide: number) {
+  for (let i = 0; i < half - perSide; i++) {
+    b.overrides[`${r}:${i}`] = { ...(b.overrides[`${r}:${i}`] ?? {}), removed: true };
+    b.overrides[`${r}:${half * 2 - 1 - i}`] = { ...(b.overrides[`${r}:${half * 2 - 1 - i}`] ?? {}), removed: true };
+  }
+}
+
+/**
+ * Gedung Kesenian Jakarta, drawn after public seat plans of shows held there (stage,
+ * main floor rows A–T with a centre aisle, side boxes CC and DD along the walls,
+ * balcony rows BB and AA at the back). An approximation of about 470 seats (the
+ * building is listed at 475): seat counts per row and numbering are estimates, so the
+ * admin should check them with the venue and adjust.
+ */
+function gkj(): LayoutDoc {
+  const half = 11;
+  const floor = newBlock({
+    rows: 20, seatsPerRow: half * 2, aisles: [half - 1], curve: 38, spacing: "even", seatGap: 32, rowGap: 36,
+    rowStart: "A", seatClass: "Gold", skipRemoved: true, overrides: {},
+  });
+  // seats per side, rows A..T (front rows a bit narrower, back rows S and T short)
+  const perSide = [9, 10, 10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11, 11, 10, 6, 4];
+  perSide.forEach((n, r) => keepPerSide(floor, r, half, n));
+  for (let r = 10; r < 20; r++) for (let c = 0; c < half * 2; c++) {
+    const k = `${r}:${c}`;
+    floor.overrides[k] = { ...(floor.overrides[k] ?? {}), cls: "Silver" };
+  }
+  const box = (side: "CC" | "DD", x: number) => newBlock({
+    rows: 1, seatsPerRow: 10, aisles: [2, 5], x, y: 330, rotation: side === "CC" ? 90 : -90,
+    numberDir: side === "CC" ? "ltr" : "rtl", rowLabels: [side], rowStart: side, seatClass: "Bronze", seatGap: 30,
+  });
+  const balcony = newBlock({
+    rows: 2, seatsPerRow: 28, aisles: [6, 13, 20], curve: 34, spacing: "even", y: 820, rowLabels: ["BB", "AA"],
+    rowStart: "BB", seatClass: "Bronze", section: "Balkon",
+  });
+  return {
+    version: 1,
+    stage: { x: 0, y: -120, w: 620, h: 52, label: "PANGGUNG", shape: "arc" },
+    classes: [
+      { name: "Gold", color: "#c9a24a", price: 125000 },
+      { name: "Silver", color: "#8f9aa6", price: 100000 },
+      { name: "Bronze", color: "#a0663a", price: 75000 },
+    ],
+    blocks: [floor, box("CC", -470), box("DD", 470), balcony],
+    labels: [
+      { id: newId("t"), x: 0, y: -62, text: "LANTAI BAWAH", size: 11 },
+      { id: newId("t"), x: 0, y: 775, text: "BALKON (LANTAI ATAS)", size: 12 },
+    ],
+  };
+}
+
+/** Real venues. Only venues with a public seat plan to copy from are listed. */
+export const REAL_VENUES: Template[] = [
+  {
+    id: "gkj", name: "Gedung Kesenian Jakarta", venueName: "Gedung Kesenian Jakarta", real: true,
+    desc: "Perkiraan ±470 kursi: lantai bawah A–T dengan lorong tengah, loge CC/DD di dinding, balkon BB/AA. Kelas Gold, Silver, Bronze.",
+    make: gkj,
+  },
+];
+
+export const TEMPLATES: Template[] = [
   {
     id: "kosong", name: "Kosong", desc: "Hanya panggung. Tambahkan blok sendiri.",
     make: () => emptyDoc(),
@@ -255,7 +324,10 @@ export function rowEndLabels(seats: { section: string; row_label: string; seat_n
   const out: { key: string; x: number; y: number; text: string }[] = [];
   for (const [k, g] of groups) {
     if (g.length === 0) continue;
-    const sorted = [...g].sort((a, b) => a.x - b.x);
+    // order seats along the row: by x, or by y for a row that runs up and down (side boxes)
+    const xs = g.map((s) => s.x), ys = g.map((s) => s.y);
+    const vertical = Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs);
+    const sorted = [...g].sort((a, b) => (vertical ? a.y - b.y : a.x - b.x));
     const ends: [typeof sorted[0], typeof sorted[0] | undefined, string][] = [[sorted[0], sorted[1], "a"], [sorted[sorted.length - 1], sorted[sorted.length - 2], "b"]];
     for (const [end, next, side] of ends) {
       let vx = -1, vy = 0;
