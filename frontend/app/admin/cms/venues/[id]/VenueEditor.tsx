@@ -9,7 +9,7 @@ import { SeatShape } from "@/components/SeatCanvas";
 import { api, type Seat } from "@/lib/api";
 import {
   blockBounds, className, rowName, contentBox, duplicateLabels, generateSeats, newBlock, newId, PALETTE, rotate, rowEndLabels,
-  stagePath, TEMPLATES, type Block, type GenSeat, type LayoutDoc, type TextLabel,
+  stagePath, REAL_VENUES, TEMPLATES, type Block, type Template, type GenSeat, type LayoutDoc, type TextLabel,
 } from "@/lib/layout";
 import { useAdmin } from "@/lib/useAdmin";
 
@@ -447,7 +447,12 @@ export default function VenueEditor({ venueId }: { venueId: string | null }) {
 
   if (!ready) return null;
   if (error) return <div className="container page"><div className="alert error">{error}</div></div>;
-  if (!venueId && !doc) return <TemplatePicker onPick={(d) => { setDoc(d); setDirty(true); }} />;
+  if (!venueId && !doc) return <TemplatePicker onPick={(t) => {
+    setDoc(t.make());
+    setDirty(true);
+    if (t.venueName) setInfo((i) => ({ ...i, name: i.name || t.venueName! }));
+    if (t.real) setMsg({ ok: true, text: `Denah ${t.name} ini perkiraan dari denah publik. Cek jumlah dan nomor kursi dengan pihak gedung, lalu sesuaikan di sini sebelum dijual.` });
+  }} />;
   if (!doc) return <div className="container page"><div className="skeleton" style={{ height: 400 }} /></div>;
 
   const vb = `${view.x} ${view.y} ${(size.w || 1) / view.k} ${(size.h || 1) / view.k}`;
@@ -754,6 +759,9 @@ function BlockPanel({ b, doc, change, seats, onDuplicate, onDelete }: {
         <span className="hint">Dihitung dari kiri. Kosongkan kalau tidak ada lorong.</span>
       </label>
       <label className="check"><input type="checkbox" checked={!!b.stagger} onChange={(e) => set({ stagger: e.target.checked }, "stagger")} /> Baris selang-seling (geser ½ kursi)</label>
+      {b.curve > 0 && (
+        <label className="check"><input type="checkbox" checked={b.spacing === "even"} onChange={(e) => set({ spacing: e.target.checked ? "even" : "radial" }, "spacing")} /> Jarak kursi sama di semua baris (baris belakang tidak melebar)</label>
+      )}
 
       <h5>Nama baris & nomor kursi</h5>
       <div className="ved-2">
@@ -866,17 +874,19 @@ function ClassesPanel({ doc, counts, change }: { doc: LayoutDoc; counts: Map<str
   return (
     <section>
       <h4>Kelas kursi</h4>
-      <p className="tiny muted" style={{ marginTop: 0 }}>Kelas bawaan gedung ini. Harga diatur per jadwal, dan tiap jadwal bisa mengganti nama atau menambah kelasnya sendiri.</p>
-      {doc.classes.map((c, i) => <ClassRow key={i} name={c.name} color={c.color} count={counts.get(c.name) ?? 0}
+      <p className="tiny muted" style={{ marginTop: 0 }}>Kelas dan harga bawaan gedung ini, dipakai saat membuat jadwal baru. Tiap jadwal tetap bisa mengubah harga, nama, dan menambah kelasnya sendiri.</p>
+      {doc.classes.map((c, i) => <ClassRow key={i} name={c.name} color={c.color} price={c.price ?? null} count={counts.get(c.name) ?? 0}
         canDelete={doc.classes.length > 1} onRename={(n) => rename(c.name, n)} onColor={(col) => change((d) => { d.classes.find((x) => x.name === c.name)!.color = col; }, `col:${c.name}`)}
+        onPrice={(p) => change((d) => { d.classes.find((x) => x.name === c.name)!.price = p; }, `price:${c.name}`)}
         onDelete={() => remove(c.name)} />)}
       <button type="button" className="secondary sm" onClick={add}><Icon name="plus" size={14} /> Tambah kelas</button>
     </section>
   );
 }
 
-function ClassRow({ name, color, count, canDelete, onRename, onColor, onDelete }: {
-  name: string; color: string; count: number; canDelete: boolean; onRename: (n: string) => boolean; onColor: (c: string) => void; onDelete: () => void;
+function ClassRow({ name, color, price, count, canDelete, onRename, onColor, onPrice, onDelete }: {
+  name: string; color: string; price: number | null; count: number; canDelete: boolean;
+  onRename: (n: string) => boolean; onColor: (c: string) => void; onPrice: (p: number | null) => void; onDelete: () => void;
 }) {
   const [text, setText] = useState(className(name));
   const [prev, setPrev] = useState(name);
@@ -885,34 +895,47 @@ function ClassRow({ name, color, count, canDelete, onRename, onColor, onDelete }
     <div className="ved-class">
       <input type="color" value={color} aria-label={`Warna ${className(name)}`} onChange={(e) => onColor(e.target.value)} />
       <input value={text} maxLength={40} aria-label="Nama kelas" onChange={(e) => { setText(e.target.value); onRename(e.target.value); }} onBlur={() => setText(className(name))} />
-      <span className="tiny muted">{count}</span>
-      {canDelete && <button type="button" className="ghost sm" aria-label={`Hapus kelas ${className(name)}`} onClick={onDelete}><Icon name="trash" size={13} /></button>}
+      <span className="tiny muted" title="Jumlah kursi">{count}</span>
+      {canDelete ? <button type="button" className="ghost sm" aria-label={`Hapus kelas ${className(name)}`} onClick={onDelete}><Icon name="trash" size={13} /></button> : <span />}
+      <label className="ved-class-price">Harga bawaan (Rp)
+        <input type="number" min={1} step={1} inputMode="numeric" placeholder="kosong = isi saat buat jadwal" value={price ?? ""}
+          onChange={(e) => onPrice(e.target.value === "" ? null : Math.max(1, Math.round(Number(e.target.value)) || 1))} />
+      </label>
     </div>
   );
 }
 
-function TemplatePicker({ onPick }: { onPick: (d: LayoutDoc) => void }) {
+function TemplateCard({ t, onPick }: { t: Template; onPick: (t: Template) => void }) {
+  const d = t.make();
+  const seats = generateSeats(d).filter((s) => !s.removed);
+  const b = contentBox(seats, d.stage, d.labels);
+  return (
+    <button type="button" className="ved-template" onClick={() => onPick(t)}>
+      <svg viewBox={`${b.x - 20} ${b.y - 20} ${b.w + 40} ${b.h + 40}`} aria-hidden="true">
+        {d.stage && <path d={stagePath(d.stage)} className="tpl-stage" />}
+        {seats.map((s) => <circle key={s.key} cx={s.x} cy={s.y} r={11} fill={d.classes.find((c) => c.name === s.seat_class)?.color ?? "#3f7a5c"} />)}
+      </svg>
+      <b>{t.name}{t.real && <span className="tpl-badge">Perkiraan</span>}</b>
+      <span className="small muted">{t.desc}</span>
+      <span className="tiny muted">{seats.length} kursi</span>
+    </button>
+  );
+}
+
+function TemplatePicker({ onPick }: { onPick: (t: Template) => void }) {
   return (
     <div className="container page">
       <Link href="/admin/cms" className="backlink" style={{ marginTop: "1rem" }}><Icon name="back" size={15} /> Konten</Link>
       <div className="page-head"><div><div className="eyebrow">Gedung baru</div><h1>Mulai dari mana?</h1></div></div>
-      <p className="muted">Pilih bentuk awal. Semuanya bisa diubah: jumlah baris dan kursi, lengkung, sudut, lorong, kelas, sampai posisi tiap kursi.</p>
+      <p className="muted">Pilih bentuk awal. Semuanya bisa diubah: jumlah baris dan kursi, lengkung, sudut, lorong, kelas dan harganya, sampai posisi tiap kursi.</p>
+      <h3 style={{ marginTop: "1.5rem" }}>Gedung yang sudah ada</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>Digambar ulang dari denah publik, jadi masih perkiraan. Cek jumlah dan nomor kursi dengan pihak gedung sebelum dijual.</p>
       <div className="ved-templates">
-        {TEMPLATES.map((t) => {
-          const d = t.make();
-          const seats = generateSeats(d).filter((s) => !s.removed);
-          const b = contentBox(seats, d.stage, d.labels);
-          return (
-            <button type="button" key={t.id} className="ved-template" onClick={() => onPick(t.make())}>
-              <svg viewBox={`${b.x - 20} ${b.y - 20} ${b.w + 40} ${b.h + 40}`} aria-hidden="true">
-                {d.stage && <path d={stagePath(d.stage)} className="tpl-stage" />}
-                {seats.map((s) => <circle key={s.key} cx={s.x} cy={s.y} r={11} fill={d.classes.find((c) => c.name === s.seat_class)?.color ?? "#3f7a5c"} />)}
-              </svg>
-              <b>{t.name}</b>
-              <span className="small muted">{t.desc}</span>
-            </button>
-          );
-        })}
+        {REAL_VENUES.map((t) => <TemplateCard key={t.id} t={t} onPick={onPick} />)}
+      </div>
+      <h3 style={{ marginTop: "1.8rem" }}>Bentuk umum</h3>
+      <div className="ved-templates">
+        {TEMPLATES.map((t) => <TemplateCard key={t.id} t={t} onPick={onPick} />)}
       </div>
     </div>
   );

@@ -81,6 +81,7 @@ def _venue_row(db: Session, v: Venue) -> dict:
     names = sorted({x.seat_class for x in v.seats})
     return {"id": v.id, "name": v.name, "address": v.address, "seat_count": len(v.seats),
             "seat_classes": names, "class_colors": {n: colors.get(n) for n in names},
+            "class_prices": {n: str(p) for n, p in layout.venue_prices(v).items() if n in names},
             "show_count": show_count, "order_count": order_count}
 
 
@@ -177,10 +178,11 @@ def create_event(body: EventCreate, db: Session = Depends(get_db), admin: AdminU
 @router.post("/shows", status_code=201)
 def create_show(body: ShowCreate, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin),
                 s: Settings = Depends(get_settings)):
-    prices = body.prices or default_prices(db, s)
     venue = db.get(Venue, body.venue_id)
     if venue is None or db.get(Event, body.event_id) is None:
         raise HTTPException(404, "Venue atau event tidak ditemukan")
+    # typed prices win, then the venue's default per class, then the site default
+    prices = {**layout.show_default_prices(venue, default_prices(db, s)), **(body.prices or {})}
     show = Show(event_id=body.event_id, venue_id=body.venue_id, starts_at=body.starts_at,
                 sales_open_at=body.sales_open_at, sales_close_at=body.sales_close_at, status=ShowStatus.DRAFT)
     db.add(show)

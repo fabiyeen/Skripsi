@@ -174,7 +174,7 @@ export interface AdminEvent {
 }
 export interface Venue {
   id: string; name: string; address: string | null; seat_count: number; seat_classes: string[];
-  class_colors: Record<string, string | null>; show_count: number; order_count: number;
+  class_colors: Record<string, string | null>; class_prices: Record<string, string>; show_count: number; order_count: number;
 }
 export interface SiteContent {
   hero_image_url: string; theater_logo_url: string; theater_tagline: string;

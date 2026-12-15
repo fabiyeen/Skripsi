@@ -203,3 +203,26 @@ def test_upgrade_from_database_before_the_editor(client, show):
     a1, a12, h1 = (next(s for s in after.values() if s["label"] == x) for x in ("A1", "A12", "H1"))
     assert a1["x"] < a12["x"] and a1["y"] < h1["y"]
     assert order(client, show, [a1["id"]]).status_code == 201
+
+
+def test_venue_default_prices_per_class(client, admin_headers):
+    """Prices set on the venue drawing prefill new shows; a show can still override."""
+    doc = {**DOC, "classes": [{"name": "Gold", "color": "#c9a24a", "price": 125000},
+                              {"name": "Silver", "color": "#8f9aa6", "price": 100000},
+                              {"name": "Bronze", "color": "#a0663a"}]}
+    seats = _arc_seats(rows="A", n=4, cls="Gold") + _arc_seats("b2", "K", 4, "Silver") + _arc_seats("b3", "Z", 2, "Bronze")
+    r = client.post("/api/admin/venues/layout", headers=admin_headers, json={"name": "GKJ", "layout": doc, "seats": seats})
+    vid = r.json()["id"]
+    v = next(x for x in client.get("/api/admin/venues", headers=admin_headers).json() if x["id"] == vid)
+    assert v["class_prices"] == {"Gold": "125000", "Silver": "100000"}
+
+    ev = client.post("/api/admin/events", headers=admin_headers, json={"title": "X"}).json()["id"]
+    body = {"event_id": ev, "venue_id": vid, "starts_at": "2027-01-10T12:00:00Z"}
+    # Bronze has no venue price and no site default: refused with a clear message
+    r = client.post("/api/admin/shows", headers=admin_headers, json=body)
+    assert r.status_code == 422 and "Bronze" in r.json()["detail"]
+    # only Bronze typed; Gold and Silver come from the venue; Silver overridden
+    r = client.post("/api/admin/shows", headers=admin_headers, json={**body, "prices": {"Bronze": 75000, "Silver": 90000}})
+    assert r.status_code == 201, r.text
+    d = client.get(f"/api/admin/shows/{r.json()['id']}/detail", headers=admin_headers).json()
+    assert {p["seat_class"]: Decimal(p["price"]) for p in d["prices"]} == {"Gold": 125000, "Silver": 90000, "Bronze": 75000}
