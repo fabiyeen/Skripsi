@@ -314,6 +314,11 @@ async def run_processing(email: str, concurrency: int, n_orders: int, seed: int)
         "wall_s": wall, "drain_s": drain, "throughput_orders_per_s": len(orders) / drain if drain else None,
         "processing_s": summary(proc),
         "under_5s_pct": 100 * sum(x < 5 for x in proc) / len(proc) if proc else None,
+        # Success = order accepted (201), webhook accepted (200) and e-ticket handed to the
+        # mail server before the scenario timeout. Everything else (HTTP error, timeout,
+        # e-mail failure) counts as a failed transaction, out of all n_orders attempted.
+        "success_pct": 100 * len(orders) / n_orders if n_orders else None,
+        "within_5s_of_attempted_pct": 100 * sum(x < 5 for x in proc) / n_orders if n_orders else None,
         "order_ms": summary([o["order_ms"] for o in orders if "order_ms" in o]),
         "webhook_ms": summary([o["webhook_ms"] for o in orders if "webhook_ms" in o]),
         "to_issued_s": summary([o["to_issued_s"] for o in orders if o["to_issued_s"] is not None]),
@@ -491,8 +496,11 @@ async def main() -> None:
     ap.add_argument("--levels", default="1,5,10,25,50")
     ap.add_argument("--processing-only", action="store_true")
     ap.add_argument("--correctness-only", action="store_true", help="skip scenario 1, keep its results")
+    ap.add_argument("--repeats", type=int, default=1,
+                    help="independent repetitions per (email, level), each from a fresh DB and server")
+    ap.add_argument("--orders", type=int, default=200, help="orders per level (level 1 uses at most 100)")
     a = ap.parse_args()
-    levels, n, emails = [int(x) for x in a.levels.split(",")], 200, a.emails.split(",")
+    levels, n, emails = [int(x) for x in a.levels.split(",")], a.orders, a.emails.split(",")
     ks, trials = [2, 10, 50, 100, 200], 20
     if a.quick:
         levels, n, emails, ks, trials = [1, 10], 30, ["file"], [2, 20], 3
@@ -506,14 +514,18 @@ async def main() -> None:
     proc = []
     for email in ([] if a.correctness_only else emails):
         for c in levels:
-            n_orders = min(n, 100) if c == 1 else n
-            print(f"[processing] email={email} concurrency={c} orders={n_orders}", flush=True)
-            r = await run_processing(email, c, n_orders, seed=c)
-            p = r["processing_s"]
-            print(f"   done {r['completed']}/{n_orders} errors={r['error_count']} timed_out={r['timed_out']} "
-                  f"P50={p['p50']} P95={p['p95']} max={p['max']}", flush=True)
-            proc.append(r)
-            (out / "processing.json").write_text(json.dumps(proc, indent=1, default=str))
+            for rep in range(a.repeats):
+                n_orders = min(n, 100) if c == 1 else n
+                print(f"[processing] email={email} concurrency={c} orders={n_orders} rep={rep + 1}/{a.repeats}",
+                      flush=True)
+                # rep 0 keeps the original seed so a single run reproduces the 8 Dec results
+                r = await run_processing(email, c, n_orders, seed=c + 1000 * rep)
+                r["rep"] = rep + 1
+                p = r["processing_s"]
+                print(f"   done {r['completed']}/{n_orders} errors={r['error_count']} timed_out={r['timed_out']} "
+                      f"P50={p['p50']} P95={p['p95']} max={p['max']}", flush=True)
+                proc.append(r)
+                (out / "processing.json").write_text(json.dumps(proc, indent=1, default=str))
 
     if a.processing_only:
         print(f"results in {out}")

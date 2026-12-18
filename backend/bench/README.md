@@ -112,3 +112,49 @@ ticket generation, so at 10-25 concurrent buyers P95 went up a little
   much more spread out than "50 webhooks at the same moment".
 - The manual baseline (15-20 minutes) is the draft's estimate and still has to be
   confirmed in the stakeholder interview.
+
+## Repeated runs and success rate (18 Dec 2026, thesis Tabel 4.11)
+
+Added after the supervisor asked for iterations and a success rate.
+`--repeats N` runs every (e-mail set-up, level) N times, each from an empty database,
+a fresh server and a different random order plan (`seed = level + 1000 * rep`).
+Every run now records `success_pct` (order 201 + webhook 200 + e-ticket sent before
+the 180 s scenario timeout, out of all attempted orders) and
+`within_5s_of_attempted_pct` (failed transactions count as over 5 s).
+
+```bash
+python -m bench.run_bench --processing-only --emails smtp,smtp500 --levels 1,5,10,25,50 --repeats 5 --out bench/results/my-repeats
+python -m bench.run_bench --processing-only --emails smtp --levels 100 --repeats 3 --out bench/results/my-stress
+```
+
+Raw data: `results/pengulangan-2026-12-18/` (smtp, plus one 100-buyer run),
+`results/pengulangan-2026-12-18-smtp500/`, `results/pengulangan-2026-12-18-stres100/`.
+`gabungan-processing.json` merges them; `ringkasan-tabel-4-11.json` is the table.
+
+| Level | smtp P95 mean ± sd (s) | smtp500 P95 mean ± sd (s) | Success |
+|---|---|---|---|
+| 1 | 0.09 ± 0.00 | 0.61 ± 0.01 | 100% |
+| 5 | 0.46 ± 0.02 | 0.99 ± 0.03 | 100% |
+| 10 | 0.85 ± 0.03 | 1.40 ± 0.03 | 100% |
+| 25 | 2.13 ± 0.08 | 2.66 ± 0.05 | 100% |
+| 50 | 2.72 ± 0.10 | 3.24 ± 0.15 | 100% |
+| 100 (stress, smtp, 3 runs) | 230 / 600 succeeded (38.3%) | | |
+
+All 9,000 orders at 1-50 concurrent buyers succeeded and none took 5 s or more.
+At 100 concurrent buyers the single worker with a 30-connection pool runs out of
+database connections: most failures are HTTP 500 on `POST /api/orders` after the
+30 s pool timeout (before payment, so nothing is held or charged), a few on the
+webhook (Midtrans would retry those, and the status poll would catch them).
+No double booking at any level. Design limit: 50 buyers paying in the same second.
+
+## Real Midtrans sandbox timing (`sandbox_report.py`)
+
+Splits what a buyer experiences into gateway delay (`t0 - settlement_time`),
+metric 1 (`t1 - t0`) and mail delay (`inbox arrival - t1`). Needs the app online
+so the Midtrans webhook reaches it, and `PAYMENT_POLL_SECONDS=0` during the test so
+payments are not picked up by the status poll first (the audit log records
+`source=webhook|poll` on `ORDER_PAID`; the report keeps them apart).
+
+```bash
+python -m bench.sandbox_report --since 2026-12-20T10:00 --inbox inbox.csv
+```
