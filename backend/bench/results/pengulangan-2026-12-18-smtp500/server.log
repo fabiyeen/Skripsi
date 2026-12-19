@@ -1,0 +1,150 @@
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`
+
+===== server start, email=smtp500 =====
+SECURITY (ok on a laptop, must be fixed before deploying): TICKET_SECRET is the default or shorter than 32 characters (anyone could forge ticket QR codes)
+SECURITY (ok on a laptop, must be fixed before deploying): BOOTSTRAP_ADMIN_PASSWORD is a known/weak password (use 10+ characters)
+SECURITY (ok on a laptop, must be fixed before deploying): PAYMENT_GATEWAY=mock lets anyone mark an order as paid (use midtrans, or set ALLOW_MOCK_GATEWAY_IN_PRODUCTION=true for a fake-payment demo only)
+SECURITY (ok on a laptop, must be fixed before deploying): admin account(s) admin@example.com still use a well-known password; change it with `python -m app.set_password <email>`

@@ -194,9 +194,11 @@ def start_payment(db: Session, settings: Settings, gateway: PaymentGateway, orde
     return payment
 
 
-def apply_notification(db: Session, settings: Settings, notif: GatewayNotification) -> Order | None:
+def apply_notification(db: Session, settings: Settings, notif: GatewayNotification,
+                       source: str = "webhook") -> Order | None:
     """Apply a verified gateway notification. Idempotent. Returns the order if it just
-    became PAID (so the caller issues tickets), else None."""
+    became PAID (so the caller issues tickets), else None. `source` (webhook | poll) is
+    kept in the audit log so the sandbox timing report can tell the two paths apart."""
     t = now()
     payment = db.scalars(select(Payment).where(Payment.gateway_ref == notif.gateway_ref)
                          .with_for_update()).one_or_none()
@@ -250,7 +252,7 @@ def apply_notification(db: Session, settings: Settings, notif: GatewayNotificati
             s.status, s.order_id, s.hold_expires_at = SeatStatus.BOOKED, order.id, None
         late = order.status != OrderStatus.PENDING_PAYMENT or order.hold_expires_at <= t
         order.status, order.paid_at = OrderStatus.PAID, t
-        log(db, "gateway", "ORDER_PAID", order_id=order.id, late_payment=late)
+        log(db, "gateway", "ORDER_PAID", order_id=order.id, late_payment=late, source=source)
         db.commit()
         return order
 
@@ -282,7 +284,7 @@ def check_payment(db: Session, settings: Settings, gateway: PaymentGateway, gate
     if notif is None:
         return None
     try:
-        return apply_notification(db, settings, notif)
+        return apply_notification(db, settings, notif, source="poll")
     except BookingError:
         return None
 
