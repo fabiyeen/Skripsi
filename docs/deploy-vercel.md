@@ -123,8 +123,8 @@ https://<address>/api/payments/notification
 ## 8. The 30 payments for Bab IV
 
 Make and pay 30 orders on the website. Two safety limits matter here: at most 3 unpaid
-orders per email at a time, and 20 new orders per 10 minutes from one internet connection.
-So pay each order before making the next, and take a break after 20.
+orders per email at a time, and 40 new orders per 10 minutes from one internet connection.
+So pay each order before making the next.
 
 While paying, keep the simulator tab in front (the order page asks Midtrans itself while
 it is visible, and the report counts those payments separately from webhook ones).
