@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import Poster from "@/components/Poster";
@@ -12,6 +13,7 @@ import { useLiveSeats, type SeatUpdate } from "@/lib/useLiveSeats";
 
 export default function ShowBooking({ showId }: { showId: string }) {
   const config = useConfig();
+  const router = useRouter();
   const [show, setShow] = useState<ShowDetail | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [step, setStep] = useState<"seats" | "details">("seats");
@@ -107,7 +109,10 @@ export default function ShowBooking({ showId }: { showId: string }) {
       });
       // Go to the payment page (gateway or mock). If creating the payment failed,
       // the order page lets the buyer retry while the hold lasts.
-      window.location.href = res.payment_url ?? `/orders/${res.order_code}`;
+      const url = new URL(res.payment_url ?? `/orders/${res.order_code}`, window.location.href);
+      // Our own order page opens without reloading the whole site; a gateway page needs a real visit.
+      if (url.origin === window.location.origin) router.push(url.pathname);
+      else window.location.href = url.href;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const taken = (err.body.taken as string[] | undefined)?.join(", ");
