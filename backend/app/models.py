@@ -147,8 +147,19 @@ class Seat(Base):
     venue: Mapped[Venue] = relationship(back_populates="seats")
 
     @property
-    def label(self) -> str:
+    def short_label(self) -> str:
         return f"{self.row_label}{self.seat_number}"
+
+    @property
+    def section_name(self) -> str:
+        """Section to show to people; "Main" is only the technical default."""
+        return "" if self.section == "Main" else self.section
+
+    @property
+    def label(self) -> str:
+        """What buyers and the door crew read. Includes the section ("Kiri A1"),
+        because a hall with wings can have an A1 in every section."""
+        return f"{self.section_name} {self.short_label}".strip()
 
 
 class Event(Base):

@@ -100,6 +100,8 @@ class OrderOut(BaseModel):
     # QRIS only, while unpaid. image_path = our PNG of the QR; gateway_image_url =
     # Midtrans' own picture (paste that URL into the sandbox QRIS simulator).
     qris: QrisOut | None = None
+    # paid orders only: SENDING | SENT | FAILED (e-ticket email)
+    ticket_status: str | None = None
 
 
 class AdminOrderOut(BaseModel):
@@ -116,6 +118,7 @@ class AdminOrderOut(BaseModel):
     paid_at: datetime | None
     ticket_sent_at: datetime | None
     payment_method: str | None
+    ticket_status: str | None = None
 
 
 class LoginIn(BaseModel):

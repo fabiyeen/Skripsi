@@ -82,6 +82,8 @@ export interface OrderCreated {
   total_amount: string;
 }
 
+export type TicketStatus = "SENDING" | "SENT" | "FAILED";
+
 export interface Order {
   order_code: string;
   status: string;
@@ -95,6 +97,8 @@ export interface Order {
   buyer_name: string;
   // Set while a QRIS payment is waiting. image_path is on the backend (prefix API_URL).
   qris: { image_path: string; gateway_image_url: string | null } | null;
+  /** e-ticket email of a paid order */
+  ticket_status: TicketStatus | null;
 }
 
 export interface AdminOrder {
@@ -111,6 +115,7 @@ export interface AdminOrder {
   paid_at: string | null;
   ticket_sent_at: string | null;
   payment_method: string | null;
+  ticket_status: TicketStatus | null;
 }
 
 export class ApiError extends Error {

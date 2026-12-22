@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import SeatStatus, Show, ShowSeat
+from ..models import NotificationStatus, Order, OrderStatus, SeatStatus, Show, ShowSeat
 from ..schemas import SeatOut, ShowSummary
 
 
@@ -13,6 +13,24 @@ def effective_status(s: ShowSeat, t: datetime | None = None) -> str:
     if s.status == SeatStatus.HELD and s.hold_expires_at and s.hold_expires_at <= t:
         return SeatStatus.AVAILABLE
     return s.status
+
+
+def order_seats(o: Order) -> list[str]:
+    """Seat labels of an order in the order people read them: A2, A10, B1."""
+    seats = sorted((i.show_seat.seat for i in o.items),
+                   key=lambda s: (s.section, len(s.row_label), s.row_label, s.seat_number))
+    return [s.label for s in seats]
+
+
+def ticket_status(o: Order) -> str | None:
+    """SENT | FAILED | SENDING for a paid order, None otherwise. SENT wins: once an
+    e-ticket arrived, a later failed resend does not take it away."""
+    if o.status != OrderStatus.PAID:
+        return None
+    if any(n.status == NotificationStatus.SENT for n in o.notifications):
+        return "SENT"
+    latest = max(o.notifications, key=lambda n: n.created_at, default=None)
+    return "FAILED" if latest and latest.status == NotificationStatus.FAILED else "SENDING"
 
 
 def load_seats(db: Session, show_id) -> list[ShowSeat]:

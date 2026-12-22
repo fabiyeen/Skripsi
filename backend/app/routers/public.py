@@ -1,6 +1,7 @@
 """Buyer-facing API (no login)."""
 
 import io
+import uuid
 
 import qrcode
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -17,7 +18,7 @@ from ..schemas import OrderCreate, OrderCreated, OrderOut, QrisOut, ShowDetail, 
 from ..services import booking
 from ..services.site import site_content
 from ..services.tickets import queue_delivery
-from .common import load_seats, public_layout, seat_out, show_summary
+from .common import load_seats, order_seats, public_layout, seat_out, show_summary, ticket_status
 
 router = APIRouter(prefix="/api", tags=["public"])
 
@@ -48,12 +49,13 @@ def public_config(s: Settings = Depends(get_settings), db: Session = Depends(get
 
 @router.get("/shows", response_model=list[ShowSummary])
 def list_shows(db: Session = Depends(get_db)):
-    shows = db.scalars(select(Show).where(Show.status == ShowStatus.ON_SALE).order_by(Show.starts_at)).all()
+    shows = db.scalars(select(Show).where(Show.status == ShowStatus.ON_SALE,
+                                          Show.starts_at > booking.now()).order_by(Show.starts_at)).all()
     return [show_summary(sh, load_seats(db, sh.id)) for sh in shows]
 
 
 @router.get("/shows/{show_id}", response_model=ShowDetail)
-def get_show(show_id: str, db: Session = Depends(get_db)):
+def get_show(show_id: uuid.UUID, db: Session = Depends(get_db)):
     show = db.get(Show, show_id)
     if show is None or show.status == ShowStatus.DRAFT:
         raise HTTPException(404, "Pertunjukan tidak ditemukan")
@@ -91,7 +93,10 @@ def _order_out(db: Session, o: Order) -> OrderOut:
     return OrderOut(
         order_code=o.order_code, status=o.status, total_amount=o.total_amount,
         hold_expires_at=o.hold_expires_at, created_at=o.created_at, paid_at=o.paid_at,
-        payment_url=o.payment_url, seats=[i.show_seat.seat.label for i in o.items],
+        # after a failed attempt the old link is a dead end; the page then offers a retry
+        payment_url=None if o.status == OrderStatus.PENDING_PAYMENT and not any(
+            p.status == PaymentStatus.PENDING for p in o.payments) else o.payment_url,
+        seats=order_seats(o), ticket_status=ticket_status(o),
         show=show_summary(o.show, load_seats(db, o.show_id)), buyer_name=o.buyer.full_name,
         qris=QrisOut(image_path=f"/api/orders/{o.order_code}/qris.png",
                      gateway_image_url=qr.get("image_url")) if qr else None,
