@@ -48,7 +48,7 @@ from ..ratelimit import limit_login
 from ..services import booking, layout, metrics
 from ..services.audit import log
 from ..services.site import default_prices
-from ..services.tickets import deliver_order, verify_ticket_payload
+from ..services.tickets import queue_delivery, verify_ticket_payload
 from .common import load_seats, order_seats, seat_out, show_summary, ticket_status
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -313,7 +313,7 @@ def resend(order_id: uuid.UUID, bg: BackgroundTasks, db: Session = Depends(get_d
         raise HTTPException(409, "Hanya pesanan PAID yang punya tiket")
     log(db, admin.email, "TICKET_RESEND", order_id=o.id)
     db.commit()
-    bg.add_task(deliver_order, o.id, s)
+    queue_delivery(bg, o.id, s)
     return {"ok": True}
 
 

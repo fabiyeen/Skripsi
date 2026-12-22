@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api", tags=["public"])
 SNAPSHOT_TTL = 1.0         # seconds a snapshot is shared between viewers of one show
 TICK_SECONDS = 1.0         # how often each stream checks for changes
 HEARTBEAT_SECONDS = 15     # comment line so proxies don't close an idle stream
-STREAM_MAX_SECONDS = 300   # then the browser reconnects (and gets a full snapshot)
+STREAM_MAX_SECONDS = 240   # then the browser reconnects with a full snapshot (Vercel cuts requests at 300 s)
 MAX_STREAMS = 500          # protects the server; extra viewers fall back to polling
 
 _cache: dict[uuid.UUID, tuple[float, dict[str, str] | None]] = {}

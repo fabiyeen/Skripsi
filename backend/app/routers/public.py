@@ -17,7 +17,7 @@ from ..ratelimit import limit_order_create, limit_order_read
 from ..schemas import OrderCreate, OrderCreated, OrderOut, QrisOut, ShowDetail, ShowSummary
 from ..services import booking
 from ..services.site import site_content
-from ..services.tickets import deliver_order
+from ..services.tickets import queue_delivery
 from .common import load_seats, order_seats, public_layout, seat_out, show_summary, ticket_status
 
 router = APIRouter(prefix="/api", tags=["public"])
@@ -120,7 +120,7 @@ def check_payment(code: str, bg: BackgroundTasks, db: Session = Depends(get_db),
         for ref in refs:
             paid = booking.check_payment(db, s, get_gateway(), ref)
             if paid is not None:
-                bg.add_task(deliver_order, paid.id, s)
+                queue_delivery(bg, paid.id, s)
                 break
         db.expire_all()
         o = _get_order(db, code)

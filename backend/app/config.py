@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     backend_url: str = "http://localhost:8000"
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # True on hosts that pause the process between requests (Vercel). E-tickets are then
+    # sent before the webhook is answered instead of after, because work left for "after
+    # the response" may never run there. See docs/deploy-vercel.md.
+    serverless: bool = False
+    # Fill an empty database with the demo venue, production and two shows at start-up.
+    seed_demo_data: bool = False
+
     # --- business rules (UNCONFIRMED, revisit after interview) ---
     theater_name: str = "Teater Rintisan"
     hold_minutes: int = 10
@@ -56,8 +63,8 @@ class Settings(BaseSettings):
     contact_email: str = ""
 
     # --- uploaded pictures (posters, hero, logo) ---
-    # "local" = save in upload_dir, served by the backend at /uploads/. See app/storage.py
-    # for how to add cloud storage when deploying.
+    # "local" = save in upload_dir; "database" = keep them in PostgreSQL, for hosts without
+    # a permanent disk (Vercel). Both are served by the backend at /uploads/. See app/storage.py.
     storage_backend: str = "local"
     upload_dir: str = "uploads"
     upload_max_mb: int = 8
@@ -118,6 +125,16 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = 0
 
     run_background_jobs: bool = Field(True, description="Disable in tests")
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, v: str) -> str:
+        # Hosts such as Neon give postgres:// or postgresql://; SQLAlchemy needs the driver name.
+        v = v.strip()
+        for prefix in ("postgresql://", "postgres://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
 
     @field_validator("midtrans_server_key", "midtrans_signature_key")
     @classmethod

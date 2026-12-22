@@ -12,7 +12,7 @@ from ..models import Payment
 from ..payments import get_gateway
 from ..payments.base import InvalidNotification
 from ..services import booking
-from ..services.tickets import deliver_order
+from ..services.tickets import queue_delivery
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
 
@@ -24,7 +24,7 @@ def handle_notification(payload: dict, db: Session, s: Settings, bg: BackgroundT
         raise HTTPException(400, f"Notifikasi tidak valid: {e}") from e
     order = booking.apply_notification(db, s, notif)
     if order is not None:
-        bg.add_task(deliver_order, order.id, s)
+        queue_delivery(bg, order.id, s)
     return {"ok": True}
 
 
