@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 
 from .auth import hash_password, verify_password
 from .config import Settings, get_settings, is_production, production_problems
@@ -43,8 +44,36 @@ def _init_db(s: Settings) -> None:
             db.add(AdminUser(full_name="Admin", email=s.bootstrap_admin_email.lower(),
                              password_hash=hash_password(s.bootstrap_admin_password), role=AdminRole.OWNER))
             db.commit()
+        elif is_production(s):
+            _replace_weak_first_admin(db, s)
         if s.seed_demo_data:
             fill_demo_data(db, s)
+
+
+WELL_KNOWN = ("admin123", "admin", "password")
+
+
+def _replace_weak_first_admin(db: Session, s: Settings) -> None:
+    """A first start with a weak BOOTSTRAP_ADMIN_PASSWORD may have left an admin account that
+    keeps the server from starting. Nobody could log in to it here, so once the setting is
+    fixed that single account simply takes the new email and password."""
+    admins = db.scalars(select(AdminUser)).all()
+    if len(admins) == 1 and any(verify_password(p, admins[0].password_hash) for p in WELL_KNOWN):
+        admins[0].email = s.bootstrap_admin_email.lower()
+        admins[0].password_hash = hash_password(s.bootstrap_admin_password)
+        db.commit()
+        logger.info("first admin account updated from BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD")
+
+
+def refuse_unsafe_settings() -> None:
+    """Runs before the database is touched, so a weak password never becomes an account."""
+    s = get_settings()
+    problems = production_problems(s)
+    if problems and is_production(s):
+        raise RuntimeError(REFUSED + "\n- ".join(problems))
+
+
+REFUSED = "Refusing to start in production (see docs/security.md):\n- "
 
 
 def weak_admin_accounts() -> list[str]:
@@ -52,7 +81,7 @@ def weak_admin_accounts() -> list[str]:
     admin123, which is written in the public repo)."""
     with SessionLocal() as db:
         return [a.email for a in db.scalars(select(AdminUser))
-                if any(verify_password(p, a.password_hash) for p in ("admin123", "admin", "password"))]
+                if any(verify_password(p, a.password_hash) for p in WELL_KNOWN)]
 
 
 def check_security() -> None:
@@ -67,7 +96,7 @@ def check_security() -> None:
     if not problems:
         return
     if is_production(s):
-        raise RuntimeError("Refusing to start in production (see docs/security.md):\n- " + "\n- ".join(problems))
+        raise RuntimeError(REFUSED + "\n- ".join(problems))
     for p in problems:
         logger.warning("SECURITY (ok on a laptop, must be fixed before deploying): %s", p)
 
@@ -112,6 +141,7 @@ async def payment_poll_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    refuse_unsafe_settings()
     init_db()
     check_security()
     s = get_settings()

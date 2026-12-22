@@ -90,8 +90,9 @@ Set `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_KEY`, `SMTP_PASSWORD`, `JWT_SECRE
 `TICKET_SECRET` and `BOOTSTRAP_ADMIN_PASSWORD` to type **Secret** if Vercel asks.
 
 `SEED_DEMO_DATA=true` fills the empty database once with a sample venue and two shows,
-which you can edit in Admin > Konten. `BOOTSTRAP_ADMIN_PASSWORD` is only used the first
-time the app starts; changing it later in Vercel does not change the admin's password.
+which you can edit in Admin > Konten. `BOOTSTRAP_ADMIN_PASSWORD` must be 10 or more
+characters and not something like `admin123`, or the app refuses to start. It is used the
+first time the app starts; changing it later does not change a good admin password.
 
 ## 5. Go online
 

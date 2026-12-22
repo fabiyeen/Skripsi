@@ -6,13 +6,15 @@ from decimal import Decimal
 
 import pytest
 from fastapi import BackgroundTasks
+from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import event, select
+from sqlalchemy import event, select, update
 
 from app.config import Settings, get_settings
 from app.db import engine
-from app.main import init_db
-from app.models import Notification, UploadedFile, Venue
+from app.main import app, check_security, init_db
+from app.auth import hash_password, verify_password
+from app.models import AdminUser, Notification, UploadedFile, Venue
 from app.routers import payments
 from app.storage import DatabaseStorage, clean_image
 
@@ -70,3 +72,39 @@ def test_demo_data_is_added_once(db, monkeypatch):
     monkeypatch.setattr(get_settings(), "seed_demo_data", True)
     init_db()
     assert len(db.scalars(select(Venue)).all()) == 1
+
+
+def _production(monkeypatch, password):
+    s = get_settings()
+    for k, v in {"app_env": "production", "jwt_secret": "j" * 48, "ticket_secret": "t" * 48,
+                 "allow_mock_gateway_in_production": True, "bootstrap_admin_email": "Owner@Example.com",
+                 "bootstrap_admin_password": password}.items():
+        monkeypatch.setattr(s, k, v)
+
+
+def test_weak_password_never_becomes_an_account(db, monkeypatch):
+    db.execute(update(AdminUser).values(email="untouched@example.com"))
+    db.commit()
+    _production(monkeypatch, "admin123")
+    with pytest.raises(RuntimeError, match="BOOTSTRAP_ADMIN_PASSWORD"), TestClient(app):
+        pass
+    db.expire_all()
+    assert db.scalars(select(AdminUser)).one().email == "untouched@example.com"
+
+
+def test_fixing_the_admin_password_setting_repairs_the_first_admin(db, monkeypatch):
+    """The first start used admin123 (the fixture's default); the setting is now fixed."""
+    _production(monkeypatch, "a-much-better-password")
+    init_db()
+    check_security()  # starts now
+    a = db.scalars(select(AdminUser)).one()
+    assert a.email == "owner@example.com" and verify_password("a-much-better-password", a.password_hash)
+
+
+def test_a_good_admin_password_is_never_overwritten(db, monkeypatch):
+    db.execute(update(AdminUser).values(password_hash=hash_password("chosen by the admin")))
+    db.commit()
+    _production(monkeypatch, "a-much-better-password")
+    init_db()
+    db.expire_all()
+    assert verify_password("chosen by the admin", db.scalars(select(AdminUser)).one().password_hash)
