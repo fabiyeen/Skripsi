@@ -1,10 +1,11 @@
 """Where uploaded pictures (posters, hero, logo) are kept.
 
 Default "local": files go to UPLOAD_DIR (backend/uploads) and the backend serves them
-at /uploads/<name>. The database stores only the URL the storage returns, so moving to
-cloud storage for deployment later means writing one more class with the same two
-methods (e.g. Cloudinary, S3 or Supabase Storage) and choosing it with STORAGE_BACKEND.
-Old local URLs keep working as long as the uploads folder is copied along.
+at /uploads/<name>. "database": the picture itself is kept in the uploaded_files table,
+for hosts without a permanent disk (Vercel); the URL looks the same. A theatre has a
+handful of posters of a few hundred KB, so this stays small. Other tables store only the
+URL the storage returns, so another cloud storage means one more class with the same two
+methods, chosen with STORAGE_BACKEND.
 """
 
 import io
@@ -15,6 +16,8 @@ from typing import Protocol
 from PIL import Image, ImageOps
 
 from .config import Settings, get_settings
+from .db import SessionLocal
+from .models import UploadedFile
 
 MAX_SIDE = 2000  # pixels; bigger pictures are scaled down (phones send 4000+ px photos)
 
@@ -48,10 +51,31 @@ class LocalStorage:
             (self.folder / name).unlink(missing_ok=True)
 
 
+class DatabaseStorage:
+    url_prefix = "/uploads/"
+
+    def save(self, data: bytes, ext: str) -> str:
+        name = f"{secrets.token_hex(8)}.{ext}"
+        with SessionLocal() as db:
+            db.add(UploadedFile(name=name, content_type="image/png" if ext == "png" else "image/jpeg", data=data))
+            db.commit()
+        return self.url_prefix + name
+
+    def delete(self, url: str) -> None:
+        if url.startswith(self.url_prefix):
+            with SessionLocal() as db:
+                f = db.get(UploadedFile, url[len(self.url_prefix):])
+                if f is not None:
+                    db.delete(f)
+                    db.commit()
+
+
 def get_storage(s: Settings | None = None) -> Storage:
     s = s or get_settings()
     if s.storage_backend == "local":
         return LocalStorage(s.upload_dir)
+    if s.storage_backend == "database":
+        return DatabaseStorage()
     raise RuntimeError(f"Unknown STORAGE_BACKEND {s.storage_backend!r}")
 
 

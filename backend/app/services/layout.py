@@ -42,6 +42,7 @@ from fastapi import HTTPException
 from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.orm import Session, selectinload
 
+from ..db import Base
 from ..models import OrderItem, Seat, SeatStatus, Show, ShowClass, ShowSeat, Venue
 
 PALETTE = ["#3f7a5c", "#b8923f", "#4f73b3", "#a0527f", "#3f8f8f", "#b0663a", "#7d72b8", "#6f8f3a"]
@@ -61,9 +62,21 @@ MIGRATIONS = [
 ]
 
 
+def _has_all_columns(engine: Engine) -> bool:
+    """True if every column in models.py is in the database."""
+    with engine.connect() as conn:
+        found = {tuple(r) for r in conn.execute(text(
+            "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()"))}
+    return all((t.name, c.name) in found for t in Base.metadata.tables.values() for c in t.columns)
+
+
 def migrate(engine: Engine) -> None:
-    """Add the columns this version needs to an older database. Each statement is a
-    no-op when the column is already there, so this runs on every start."""
+    """Add the columns this version needs to an older database. Each statement is a no-op
+    when the column is already there, but ALTER TABLE still locks the whole table for a
+    moment. On a host that starts new server copies while buyers are ordering (Vercel)
+    that could block or deadlock with a booking, so an up-to-date database is left alone."""
+    if _has_all_columns(engine):
+        return
     with engine.begin() as conn:
         for sql in MIGRATIONS:
             conn.execute(text(sql))

@@ -3,18 +3,19 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select, text
 
 from .auth import hash_password, verify_password
-from .config import get_settings, is_production, production_problems
+from .config import Settings, get_settings, is_production, production_problems
 from .db import Base, SessionLocal, engine
-from .models import AdminRole, AdminUser
+from .models import AdminRole, AdminUser, UploadedFile
 from .routers import admin, cms, live, payments, public
 from .payments import get_gateway
+from .seed import fill_demo_data
 from .services import layout
 from .services.booking import BookingError, check_payment, expire_holds, pending_payment_refs
 from .services.tickets import deliver_order
@@ -25,15 +26,25 @@ logger = logging.getLogger("tiket")
 def init_db() -> None:
     """Create tables, upgrade an older database in place (new columns, see
     services/layout.py) and create the first admin."""
+    s = get_settings()
+    # One server copy at a time: a host may start several at once on an empty database.
+    # The lock is released when this small transaction ends.
+    with engine.begin() as lock:
+        lock.execute(text("SELECT pg_advisory_xact_lock(727401)"))
+        _init_db(s)
+
+
+def _init_db(s: Settings) -> None:
     Base.metadata.create_all(engine)
     layout.migrate(engine)
-    s = get_settings()
     with SessionLocal() as db:
         layout.backfill(db)
         if db.scalar(select(AdminUser).limit(1)) is None:
             db.add(AdminUser(full_name="Admin", email=s.bootstrap_admin_email.lower(),
                              password_hash=hash_password(s.bootstrap_admin_password), role=AdminRole.OWNER))
             db.commit()
+        if s.seed_demo_data:
+            fill_demo_data(db, s)
 
 
 def weak_admin_accounts() -> list[str]:
@@ -148,16 +159,28 @@ async def booking_error(_: Request, exc: BookingError):
 
 
 @app.get("/health")
+@app.get("/api/health")
 def health():
     return {"ok": True}
 
 
-# Uploaded pictures (posters, hero, logo). Cloud storage would serve its own URLs.
+# Uploaded pictures (posters, hero, logo), from the disk or from the database.
 if get_settings().storage_backend == "local":
     from pathlib import Path
 
     Path(get_settings().upload_dir).mkdir(parents=True, exist_ok=True)
     app.mount("/uploads", StaticFiles(directory=get_settings().upload_dir), name="uploads")
+elif get_settings().storage_backend == "database":
+
+    @app.get("/uploads/{name}")
+    def uploaded_file(name: str):
+        with SessionLocal() as db:
+            f = db.get(UploadedFile, name)
+        if f is None:
+            raise HTTPException(404, "Gambar tidak ditemukan")
+        # A name never gets other content, so browsers and the host's CDN may keep it.
+        return Response(f.data, media_type=f.content_type,
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 app.include_router(public.router)
 app.include_router(live.router)

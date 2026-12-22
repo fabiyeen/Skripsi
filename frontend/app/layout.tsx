@@ -22,8 +22,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="id" className={`${serif.variable} ${display.variable} ${sans.variable}`}>
       <head>
         {/* every page fetches from the backend first thing: open that connection early (helps most on phones) */}
-        <link rel="preconnect" href={new URL(API_URL).origin} crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href={new URL(API_URL).origin} />
+        {API_URL && <link rel="preconnect" href={new URL(API_URL).origin} crossOrigin="anonymous" />}
+        {API_URL && <link rel="dns-prefetch" href={new URL(API_URL).origin} />}
       </head>
       <body>
         <a href="#konten" className="skip-link">Lewati ke konten</a>

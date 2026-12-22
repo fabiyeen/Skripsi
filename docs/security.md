@@ -39,6 +39,8 @@ measurement, because it plays many buyers from one machine.
 
 ## Before deploying: checklist
 
+Step by step for Vercel + Neon: [deploy-vercel.md](deploy-vercel.md).
+
 1. In the server's environment (not in git) set:
    - `APP_ENV=production`
    - `JWT_SECRET` and `TICKET_SECRET`: two different random values, made with
@@ -53,8 +55,8 @@ measurement, because it plays many buyers from one machine.
      one IP (limits hit too soon) or the host adds more proxies, adjust it.
 2. Set the Midtrans notification URL to `https://<backend>/api/payments/notification`.
 3. Uploaded pictures are kept on the server's disk (`backend/uploads`). Many free hosts
-   wipe the disk on every redeploy, so use a persistent disk or cloud storage
-   (see `app/storage.py`).
+   wipe the disk on every redeploy, so use a persistent disk or
+   `STORAGE_BACKEND=database` (see `app/storage.py`).
 
 If the server refuses to start, its log lists exactly which setting is wrong.
 
