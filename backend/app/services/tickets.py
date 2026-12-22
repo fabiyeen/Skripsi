@@ -101,7 +101,8 @@ def _ticket_html(i: int, t: Ticket, title: str, date: str, time: str, venue: str
   </td>
   <td width="140" style="padding:14px 10px;vertical-align:middle;text-align:center;border-left:2px dashed #cdbf9f;font-family:{SANS};color:{INK}">
    <div style="font-size:11px;letter-spacing:2px;color:#7a6a4a">KURSI</div>
-   <div style="font-family:{SERIF};font-size:34px;line-height:1;margin:2px 0 8px">{escape(seat.label)}</div>
+   <div style="font-family:{SERIF};font-size:34px;line-height:1;margin:2px 0 8px">{escape(seat.short_label)}</div>
+   {f'<div style="font-size:13px;font-weight:bold;margin:0 0 8px">{escape(seat.section_name)}</div>' if seat.section_name else ""}
    <img src="cid:qr{i}" width="116" height="116" alt="QR tiket {escape(seat.label)}" style="display:block;margin:0 auto;background:#fff;padding:4px">
    <div style="font-size:10px;font-family:monospace;margin-top:6px">{escape(t.ticket_code)}</div>
   </td>

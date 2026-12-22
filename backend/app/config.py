@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     # New orders (seat holds) per IP per 10 minutes. Stops one script from holding
     # every seat. Not lower: many phones on one mobile network (CGNAT) or one wifi
     # share an IP, so a strict limit would block real buyers on a busy sales day.
-    orders_per_ip_per_10min: int = 20
+    orders_per_ip_per_10min: int = 40
     # Unpaid orders with a running hold per buyer email.
     max_active_orders_per_email: int = 3
     # Order page reads/payment checks per IP per minute (one open order page polls 20/min).

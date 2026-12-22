@@ -3,6 +3,7 @@
 import csv
 import io
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -48,7 +49,7 @@ from ..services import booking, layout, metrics
 from ..services.audit import log
 from ..services.site import default_prices
 from ..services.tickets import deliver_order, verify_ticket_payload
-from .common import load_seats, seat_out, show_summary
+from .common import load_seats, order_seats, seat_out, show_summary, ticket_status
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 auth_router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -241,10 +242,10 @@ def _admin_order(o: Order) -> AdminOrderOut:
     settled = next((p for p in o.payments if p.status == "SETTLED"), None)
     return AdminOrderOut(
         id=o.id, order_code=o.order_code, status=o.status, total_amount=o.total_amount,
-        seats=[i.show_seat.seat.label for i in o.items], buyer_name=o.buyer.full_name,
+        seats=order_seats(o), buyer_name=o.buyer.full_name,
         buyer_email=o.buyer.email, buyer_phone=o.buyer.phone_wa, extra_fields=o.extra_fields or {},
         created_at=o.created_at, paid_at=o.paid_at, ticket_sent_at=min(sent) if sent else None,
-        payment_method=settled.method if settled else None,
+        payment_method=settled.method if settled else None, ticket_status=ticket_status(o),
     )
 
 
@@ -263,17 +264,22 @@ def export_orders(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUse
     """Buyer list as CSV (replaces the manual Excel recap)."""
     extra_keys = [f.key for f in s.form_extra_fields]
     buf = io.StringIO()
+    buf.write("\ufeff")  # BOM: without it Excel garbles names like "José"
     w = csv.writer(buf)
     w.writerow(["order_code", "status", "seats", "total", "name", "email", "phone_wa",
                 "created_at", "paid_at", "ticket_sent_at", *extra_keys])
     q = select(Order).where(Order.show_id == show_id).order_by(Order.created_at)
     for o in map(_admin_order, db.scalars(q)):
-        w.writerow([_csv_safe(x) for x in [o.order_code, o.status, " ".join(o.seats), o.total_amount, o.buyer_name, o.buyer_email,
-                    o.buyer_phone or "", o.created_at.isoformat(), o.paid_at.isoformat() if o.paid_at else "",
-                    o.ticket_sent_at.isoformat() if o.ticket_sent_at else "",
+        w.writerow([_csv_safe(x) for x in [o.order_code, o.status, ", ".join(o.seats), f"{o.total_amount:.0f}", o.buyer_name, o.buyer_email,
+                    o.buyer_phone or "", _wib(o.created_at), _wib(o.paid_at), _wib(o.ticket_sent_at),
                     *[o.extra_fields.get(k, "") for k in extra_keys]]])
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f'attachment; filename="orders-{show_id}.csv"'})
+
+
+def _wib(t: datetime | None) -> str:
+    """Theatre local time, in a form Excel and Sheets read as a date."""
+    return t.astimezone(timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M:%S") if t else ""
 
 
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -351,6 +357,16 @@ def add_time_entry(body: TimeEntryIn, db: Session = Depends(get_db), admin: Admi
     db.add(e)
     db.commit()
     return {"id": e.id}
+
+
+@router.delete("/time-entries/{entry_id}")
+def delete_time_entry(entry_id: uuid.UUID, db: Session = Depends(get_db), admin: AdminUser = Depends(current_admin)):
+    """Undo a mistyped entry. Logged, so the thesis data stays traceable."""
+    e = db.get(AdminTimeEntry, entry_id) or _404()
+    log(db, admin.email, "TIME_ENTRY_DELETED", event_id=e.event_id, category=e.category, minutes=e.minutes, note=e.note)
+    db.delete(e)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/metrics")

@@ -67,6 +67,8 @@ def _validate_show(show: Show | None, t: datetime) -> Show:
         raise BookingError("Pertunjukan tidak ditemukan", 404)
     if show.status != ShowStatus.ON_SALE:
         raise BookingError("Penjualan tiket untuk pertunjukan ini belum/tidak dibuka", 409)
+    if t >= show.starts_at:
+        raise BookingError("Pertunjukan ini sudah dimulai, jadi tiketnya tidak dijual lagi", 409)
     if show.sales_open_at and t < show.sales_open_at:
         raise BookingError("Penjualan belum dibuka", 409)
     if show.sales_close_at and t > show.sales_close_at:
@@ -247,7 +249,10 @@ def apply_notification(db: Session, settings: Settings, notif: GatewayNotificati
             return True
         return settings.rebook_late_payments and s.status == SeatStatus.AVAILABLE
 
-    if all(usable(s) for s in seats):
+    # An order the admin cancelled stays cancelled, even if its seats are still free:
+    # the buyer paid on a page that was still open, so the money has to go back.
+    cancelled = order.status == OrderStatus.CANCELLED
+    if not cancelled and all(usable(s) for s in seats):
         for s in seats:
             s.status, s.order_id, s.hold_expires_at = SeatStatus.BOOKED, order.id, None
         late = order.status != OrderStatus.PENDING_PAYMENT or order.hold_expires_at <= t
@@ -257,7 +262,8 @@ def apply_notification(db: Session, settings: Settings, notif: GatewayNotificati
         return order
 
     order.status = OrderStatus.REFUND_REQUIRED
-    log(db, "gateway", "ORDER_REFUND_REQUIRED", order_id=order.id, reason="seats resold after hold expired")
+    log(db, "gateway", "ORDER_REFUND_REQUIRED", order_id=order.id,
+        reason="paid after the admin cancelled the order" if cancelled else "seats resold after hold expired")
     db.commit()
     return None
 

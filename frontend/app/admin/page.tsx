@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AdminNav from "@/components/AdminNav";
 import Icon from "@/components/Icon";
-import { api, dateTime, longDate, timeOnly, type ShowSummary } from "@/lib/api";
+import { api, dateTime, longDate, timeOnly, type AdminEvent, type ShowSummary } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
 import { useVisibleInterval } from "@/lib/useLiveSeats";
 
@@ -24,37 +24,67 @@ const CATEGORIES: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { DRAFT: "Draf", ON_SALE: "Dijual", CLOSED: "Ditutup" };
 
 const sec = (v: number | null | undefined) => (v == null ? "-" : `${v.toFixed(2)} dtk`);
+const EVENT_KEY = "admin_metric_event";
 const P95_TARGET = 5; // seconds; metric 1 target in the thesis
 
 export default function AdminHome() {
   const ready = useAdmin();
   const [shows, setShows] = useState<ShowSummary[]>([]);
+  const [events, setEvents] = useState<AdminEvent[]>([]);
   const [eventId, setEventId] = useState("");
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [entry, setEntry] = useState({ category: "PREPARATION", minutes: "", note: "" });
   const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const loadShows = useCallback(() => api<ShowSummary[]>("/api/admin/shows", { admin: true }).then((s) => {
     setShows(s);
-    if (s.length) setEventId((cur) => cur || s[0].event_id);
-  }), []);
+    setUpdatedAt(new Date());
+  }).catch(() => {}), []);
+  // Every production, newest first, also one without a schedule yet: preparation time is
+  // logged before the first schedule exists. The last chosen one is remembered, so time
+  // is not logged to another production by accident after a reload.
+  const loadEvents = useCallback(() => api<AdminEvent[]>("/api/admin/events", { admin: true }).then((evs) => {
+    setEvents(evs);
+    const saved = localStorage.getItem(EVENT_KEY);
+    setEventId((cur) => cur || (evs.some((e) => e.id === saved) ? saved! : evs[0]?.id ?? ""));
+  }).catch(() => {}), []);
 
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   useEffect(() => {
-    if (ready) loadShows().then(() => setUpdatedAt(new Date()));
-  }, [ready, loadShows]);
-  // refresh every 10 s while the tab is open; paused in the background
-  useVisibleInterval(() => loadShows().then(() => setUpdatedAt(new Date())), 10000, ready);
+    if (ready) { loadShows(); loadEvents(); }
+  }, [ready, loadShows, loadEvents]);
 
+  // an answer for a production that is no longer the chosen one is dropped
+  const current = useRef("");
   const loadMetrics = (ev: string) => {
-    api<Metrics>(`/api/admin/metrics?event_id=${ev}`, { admin: true }).then(setMetrics);
-    api<TimeEntry[]>(`/api/admin/time-entries?event_id=${ev}`, { admin: true }).then(setEntries);
+    api<Metrics>(`/api/admin/metrics?event_id=${ev}`, { admin: true }).then((m) => { if (current.current === ev) setMetrics(m); }).catch(() => {});
+    api<TimeEntry[]>(`/api/admin/time-entries?event_id=${ev}`, { admin: true }).then((t) => { if (current.current === ev) setEntries(t); }).catch(() => {});
   };
-  useEffect(() => { if (eventId) loadMetrics(eventId); }, [eventId]);
+  useEffect(() => { current.current = eventId; if (eventId) loadMetrics(eventId); }, [eventId]);
+  // refresh every 10 s while the tab is open; paused in the background
+  useVisibleInterval(() => { loadShows(); if (eventId) loadMetrics(eventId); }, 10000, ready);
 
+  function chooseEvent(id: string) {
+    localStorage.setItem(EVENT_KEY, id);
+    setEventId(id);
+  }
+
+  async function deleteEntry(e: TimeEntry) {
+    if (!window.confirm(`Hapus catatan ${CATEGORIES[e.category] ?? e.category}, ${e.minutes} menit?`)) return;
+    setError("");
+    try {
+      await api(`/api/admin/time-entries/${e.id}`, { method: "DELETE", admin: true });
+    } catch (err) { setError((err as Error).message); }
+    loadMetrics(eventId);
+  }
+
+  const [statusError, setStatusError] = useState("");
   async function setStatus(id: string, status: string) {
-    await api(`/api/admin/shows/${id}/status`, { method: "POST", admin: true, body: JSON.stringify({ status }) });
+    setStatusError("");
+    try {
+      await api(`/api/admin/shows/${id}/status`, { method: "POST", admin: true, body: JSON.stringify({ status }) });
+    } catch (e) { setStatusError((e as Error).message); }
     loadShows();
   }
 
@@ -74,7 +104,6 @@ export default function AdminHome() {
   }
 
   if (!ready) return null;
-  const events = [...new Map(shows.map((s) => [s.event_id, s.event_title])).entries()];
   const pt = metrics?.processing_time;
   const ah = metrics?.admin_hours;
   const sum = (k: "available" | "held" | "booked") => shows.reduce((n, s) => n + s[k], 0);
@@ -104,6 +133,7 @@ export default function AdminHome() {
 
         <section className="card">
           <div className="card-title"><h3>Jadwal pentas</h3></div>
+          {statusError && <div className="alert error" role="alert">{statusError}</div>}
           {shows.length === 0 && <p className="muted">Belum ada jadwal.</p>}
           <div className="show-cards">
             {shows.map((s) => {
@@ -149,8 +179,8 @@ export default function AdminHome() {
           <div className="card-title">
             <h3>Metrik skripsi</h3>
             <span className="spacer" />
-            <select className="inline" value={eventId} onChange={(e) => setEventId(e.target.value)} aria-label="Produksi">
-              {events.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            <select className="inline" value={eventId} onChange={(e) => chooseEvent(e.target.value)} aria-label="Produksi">
+              {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
             </select>
           </div>
           <div className="grid">
@@ -175,7 +205,7 @@ export default function AdminHome() {
             </div>
           </div>
 
-          <h4 style={{ marginTop: "1.5rem" }}>Catat waktu kerja manual</h4>
+          <h4 style={{ marginTop: "1.5rem" }}>Catat waktu kerja manual{events.length > 1 && <span className="muted small"> · untuk {events.find((e) => e.id === eventId)?.title}</span>}</h4>
           <form className="row" onSubmit={addEntry} style={{ alignItems: "flex-end", gap: "0.75rem" }}>
             <label style={{ flex: "2 1 220px", marginBottom: 0 }}>Kategori
               <select value={entry.category} onChange={(e) => setEntry({ ...entry, category: e.target.value })}>
@@ -194,7 +224,7 @@ export default function AdminHome() {
           {entries.length > 0 && (
             <div className="table-wrap" style={{ marginTop: "1rem" }}>
               <table className="responsive">
-                <thead><tr><th>Tanggal</th><th>Kategori</th><th>Menit</th><th>Catatan</th><th>Admin</th></tr></thead>
+                <thead><tr><th>Tanggal</th><th>Kategori</th><th>Menit</th><th>Catatan</th><th>Admin</th><th></th></tr></thead>
                 <tbody>
                   {entries.map((e) => (
                     <tr key={e.id}>
@@ -203,6 +233,7 @@ export default function AdminHome() {
                       <td data-label="Menit">{e.minutes}</td>
                       <td data-label="Catatan">{e.note}</td>
                       <td data-label="Admin" className="muted">{e.admin_email}</td>
+                      <td data-label=""><button type="button" className="ghost sm" aria-label={`Hapus catatan ${e.minutes} menit`} title="Hapus catatan" onClick={() => deleteEntry(e)}><Icon name="trash" size={14} /></button></td>
                     </tr>
                   ))}
                 </tbody>

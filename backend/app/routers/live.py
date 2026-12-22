@@ -87,7 +87,9 @@ async def live_seats(show_id: str, request: Request):
         sid = uuid.UUID(show_id)
     except ValueError:
         raise HTTPException(404, "Pertunjukan tidak ditemukan")
-    first = await snapshot(sid)
+    # Read fresh, not from the shared cache: the page has just loaded the seats, and a
+    # cached copy up to a second older would show a seat sold in between as free again.
+    first = await asyncio.to_thread(load_statuses, sid)
     if first is None:
         raise HTTPException(404, "Pertunjukan tidak ditemukan")
     if _active >= MAX_STREAMS:

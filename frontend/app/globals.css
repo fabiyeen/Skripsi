@@ -134,6 +134,8 @@ input, select, textarea {
   width: 100%; margin-top: 0.3rem; padding: 0.7rem 0.85rem; font: inherit; font-size: 16px; /* 16px stops iOS zoom */
   color: var(--cream); background: var(--ink-3); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
 }
+/* white calendar icon and picker on the dark fields */
+input[type="datetime-local"], input[type="date"] { color-scheme: dark; }
 input::placeholder, textarea::placeholder { color: #857a64; }
 input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px rgba(201, 162, 74, 0.18); }
 select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%);
@@ -449,6 +451,7 @@ tbody tr:hover td { background: rgba(201, 162, 74, 0.03); }
 .ticket dd { margin: 0; font-weight: 600; }
 .ticket .stub { border-left: 2px dashed #cdbf9f; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.6rem; text-align: center; }
 .ticket .stub .eyebrow { color: var(--paper-muted); font-size: 0.6rem; }
+.ticket .stub .seatno.long { font-size: 1.15rem; text-align: center; }
 .ticket .stub .seatno { font-family: var(--serif); font-size: 2rem; font-weight: 700; line-height: 1; }
 .ticket .stub .qr { width: 54px; height: 54px; margin-top: 0.4rem; border-radius: 4px; background:
   conic-gradient(from 90deg at 30% 30%, #2a2318 25%, transparent 0) 0 0 / 10px 10px, #e6dbc3; opacity: 0.7; }
@@ -804,6 +807,6 @@ main:focus { outline: none; }
 .painter-class input { padding: 0.35rem 0.5rem; }
 .painter-class input[type="color"] { width: 34px; height: 32px; padding: 2px; }
 .painter-class input[type="radio"] { width: auto; accent-color: var(--gold); }
-@media (max-width: 640px) { .painter-class { grid-template-columns: auto 34px 1fr; } .painter-class .pc-price { grid-column: 2 / -1; } }
+@media (max-width: 640px) { .painter-class { grid-template-columns: auto 34px 1fr auto; } .painter-class > input:not([type]) { grid-column: 3 / -1; } .painter-class .pc-price { grid-column: 2 / -1; } .painter-class > span { grid-column: 2 / 4; } }
 .painter-map svg { cursor: crosshair; touch-action: none; }
 .painter-map .smap-seat.dim { opacity: 0.45; }
