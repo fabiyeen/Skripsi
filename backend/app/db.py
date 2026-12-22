@@ -10,7 +10,18 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(get_settings().database_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
+def _engine():
+    s = get_settings()
+    if not s.serverless:
+        return create_engine(s.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
+    # Several short-lived server copies share one small database: fewer connections each,
+    # closed soon after use, and no prepared statements (the host's pooler may hand the
+    # next query to another connection).
+    return create_engine(s.database_url, pool_pre_ping=True, pool_size=5, max_overflow=10, pool_recycle=240,
+                         connect_args={"prepare_threshold": None})
+
+
+engine = _engine()
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 

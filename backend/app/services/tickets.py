@@ -15,6 +15,7 @@ from html import escape
 from pathlib import Path
 
 import qrcode
+from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -181,6 +182,15 @@ def send_email(msg: EmailMessage, settings: Settings, name: str) -> None:
         out = Path(settings.email_outbox_dir)
         out.mkdir(parents=True, exist_ok=True)
         (out / f"{name}.eml").write_bytes(bytes(msg))
+
+
+def queue_delivery(bg: BackgroundTasks, order_id: uuid.UUID, settings: Settings) -> None:
+    """Send the e-tickets after the response, or right now on a serverless host, which may
+    pause the process as soon as the response is out."""
+    if settings.serverless:
+        deliver_order(order_id, settings)
+    else:
+        bg.add_task(deliver_order, order_id, settings)
 
 
 def deliver_order(order_id: uuid.UUID, settings: Settings) -> None:

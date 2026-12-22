@@ -2,7 +2,8 @@
 
 import type { Stage, TextLabel } from "./layout";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// NEXT_PUBLIC_API_URL="/" means the same address as the website (on Vercel /api goes to the backend).
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 export type SeatStatus = "AVAILABLE" | "HELD" | "BOOKED";
 
