@@ -87,8 +87,11 @@ def admin_hours(db: Session, event_id: uuid.UUID) -> dict:
         .where(Order.show_id.in_(show_ids), Order.status == OrderStatus.PAID)
     ) or 0
     admin_actions = db.scalar(
-        select(func.count()).select_from(AuditLog).join(Order, Order.id == AuditLog.order_id)
-        .where(Order.show_id.in_(show_ids), AuditLog.actor.notin_(["system", "buyer", "gateway"]))
+        # orders, not actions (cancel + resend on one order = 1); scanning tickets at the
+        # door is not order handling, so it does not count
+        select(func.count(func.distinct(AuditLog.order_id))).join(Order, Order.id == AuditLog.order_id)
+        .where(Order.show_id.in_(show_ids), AuditLog.actor.notin_(["system", "buyer", "gateway"]),
+               AuditLog.action != "TICKET_CHECKED_IN")
     ) or 0
     return {
         "definition": "sum of logged admin minutes per production",

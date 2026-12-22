@@ -63,9 +63,13 @@ export default function ShowBooking({ showId }: { showId: string }) {
       setAnnounce([taken.length && `Kursi ${taken.join(", ")} baru saja dipesan.`, freed.length && `Kursi ${freed.join(", ")} kembali tersedia.`].filter(Boolean).join(" "));
     }
   };
+  // checked when the page loads; the backend checks again when the order is made
+  const [openedAt] = useState(() => Date.now());
+  const closed = !!show && (show.status !== "ON_SALE" || new Date(show.starts_at).getTime() <= openedAt);
   const live = useLiveSeats(show ? showId : null, applyLive, load);
 
   const toggle = (s: Seat) => {
+    if (closed) return;
     setError("");
     const next = new Set(selected);
     if (next.has(s.id)) next.delete(s.id);
@@ -107,7 +111,7 @@ export default function ShowBooking({ showId }: { showId: string }) {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const taken = (err.body.taken as string[] | undefined)?.join(", ");
-        setError(`${err.message}${taken ? `: ${taken}` : ""}. Silakan pilih kursi lain.`);
+        setError(taken ? `${err.message}: ${taken}. Silakan pilih kursi lain.` : err.message);
         setSelected(new Set());
         setStep("seats");
         load();
@@ -198,6 +202,7 @@ export default function ShowBooking({ showId }: { showId: string }) {
               <span className="spacer" />
               <span className="muted small">{show.available} kursi tersedia</span>
             </div>
+            {closed && <div className="notice" style={{ marginBottom: "0.8rem" }}><Icon name="info" size={15} /><span>Penjualan tiket untuk jadwal ini sudah ditutup. <Link href="/#jadwal">Lihat jadwal lain</Link></span></div>}
             {error && <div className="alert error" role="alert">{error}</div>}
             <SeatMap seats={show.seats} layout={show.layout} selected={selected} onSeatClick={toggle} flash={flash} live={live} />
             <p className="sr-only" aria-live="polite">{announce}</p>

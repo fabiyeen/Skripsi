@@ -62,7 +62,8 @@ export default function MockPay({ gatewayRef }: { gatewayRef: string }) {
                   </div>
                 </>
               ) : (
-                <p style={{ marginTop: "1rem" }}>Status pembayaran: <b>{info.status}</b>. <a href={`/orders/${info.order_code}`} style={{ color: "#1b1b1b" }}>Lihat pesanan</a></p>
+                <p style={{ marginTop: "1rem" }}>{({ SETTLED: "Pembayaran ini sudah lunas.", FAILED: "Pembayaran ini gagal.", EXPIRED: "Waktu pembayaran ini sudah habis." } as Record<string, string>)[info.status] ?? info.status}{" "}
+                  <a href={`/orders/${info.order_code}`} style={{ color: "#1b1b1b" }}>Lihat pesanan</a></p>
               )}
             </>
           ) : !error && <p className="muted">Memuat…</p>}

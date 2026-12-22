@@ -132,7 +132,7 @@ export default function SeatMap<S extends Seat>({ seats, layout, selected, onSea
             const clickable = admin || s.status === "AVAILABLE";
             const cls = ["smap-seat", s.status, isSel ? "selected" : "", checkedIn?.(s) ? "checked" : "",
               admin ? "admin" : "", pickedId === s.id ? "picked" : "", flash?.has(s.id) ? "flash" : ""].join(" ");
-            const name = `${s.section ? s.section + " " : ""}${s.label}`;
+            const name = s.label; // already includes the section, e.g. "Balkon A1"
             return (
               <g key={s.id} data-id={s.id} className={cls} transform={`translate(${s.x} ${s.y}) rotate(${s.rotation})`}
                 role="button" tabIndex={0}

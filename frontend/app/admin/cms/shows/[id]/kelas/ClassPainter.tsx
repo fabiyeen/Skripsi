@@ -147,14 +147,16 @@ export default function ClassPainter({ showId }: { showId: string }) {
           </div>
           {taken > 0 && <p className="tiny muted" style={{ marginTop: 0 }}>{taken} kursi yang sedang dipesan atau sudah terjual tidak bisa pindah kelas (tampil pudar).</p>}
           <div className="seatmap">
-            <svg className="smap" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} width="100%" style={{ maxWidth: vb.w * 1.5 }}
+            <svg className="smap" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} width="100%"
+              // the whole hall must fit on screen: painting uses the drag gesture, so a finger cannot scroll the map
+              style={{ maxWidth: `min(${vb.w * 1.5}px, ${(72 * vb.w) / vb.h}vh)` }}
               onPointerDown={(e) => { painting.current = true; (e.currentTarget as Element).setPointerCapture(e.pointerId); paint(seatAt(e.clientX, e.clientY)); }}
               onPointerMove={(e) => { if (painting.current) paint(seatAt(e.clientX, e.clientY)); }}
               onPointerUp={() => { painting.current = false; }} onPointerCancel={() => { painting.current = false; }}>
               <MapDecor layout={data.layout} seats={data.seats} />
               {data.seats.map((s) => (
                 <g key={s.id} data-id={s.id} className={`smap-seat${s.status !== "AVAILABLE" ? " dim" : ""}`} transform={`translate(${s.x} ${s.y}) rotate(${s.rotation})`}>
-                  <title>{`${s.section ? s.section + " " : ""}${s.label} · ${className(classes.find((c) => c.key === classOf(s))?.name ?? "")}`}</title>
+                  <title>{`${s.label} · ${className(classes.find((c) => c.key === classOf(s))?.name ?? "")}`}</title>
                   <SeatShape number={s.seat_number} color={colorOf(classOf(s))} />
                 </g>
               ))}

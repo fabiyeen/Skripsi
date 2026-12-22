@@ -39,7 +39,7 @@ export function SiteFooter() {
           <Brand />
           <p className="muted small" style={{ marginTop: "0.8rem", maxWidth: "26rem" }}>{c?.theater_tagline}</p>
         </div>
-        <div>
+        {(c?.contact_whatsapp || c?.contact_instagram || c?.contact_email) && <div>
           <h4>Hubungi kami</h4>
           <ul>
             {c?.contact_whatsapp && (
@@ -52,7 +52,7 @@ export function SiteFooter() {
               <li><a href={`mailto:${c.contact_email}`}><Icon name="mail" size={14} /> {c.contact_email}</a></li>
             )}
           </ul>
-        </div>
+        </div>}
         <div>
           <h4>Tiket</h4>
           <ul>

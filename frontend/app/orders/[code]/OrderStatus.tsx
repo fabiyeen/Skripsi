@@ -34,7 +34,8 @@ export default function OrderStatus({ code }: { code: string }) {
     api<Order>(`/api/orders/${code}/check-payment`, { method: "POST" }).then(setOrder).catch((e) => setError(e.message));
   }, [code]);
 
-  const waiting = !order || order.status === "PENDING_PAYMENT";
+  // keep asking until the e-ticket email is really out, so the page never claims it early
+  const waiting = !order || order.status === "PENDING_PAYMENT" || order.ticket_status === "SENDING";
   useEffect(() => { load(); }, [load]);
   // Poll until payment is detected. Paused while the tab is hidden (the buyer is in
   // their e-wallet app) and checked straight away when they come back to this page.
@@ -113,8 +114,16 @@ export default function OrderStatus({ code }: { code: string }) {
     );
   }
 
-  const st = STATUS[order.status] ?? { title: order.status, text: "", tone: "warn" as const, icon: "info" };
   const pending = order.status === "PENDING_PAYMENT";
+  // the last attempt failed (or no payment could be made): only a new attempt helps
+  const mustRetry = pending && !order.payment_url;
+  const st = { ...(STATUS[order.status] ?? { title: order.status, text: "", tone: "warn" as const, icon: "info" }) };
+  if (mustRetry) {
+    st.title = "Pembayaran belum berhasil";
+    st.text = "Belum ada uang yang diterima. Kursi masih ditahan untuk Anda, silakan coba bayar lagi sebelum waktu habis.";
+  }
+  if (order.ticket_status === "SENDING") st.text = "E-tiket ber-QR code sedang dikirim ke email Anda.";
+  if (order.ticket_status === "FAILED") st.text = "Pembayaran sudah kami terima dan kursi Anda aman, tetapi email e-tiket gagal terkirim. Hubungi panitia untuk kirim ulang.";
   const paid = order.status === "PAID";
 
   return (
@@ -157,7 +166,7 @@ export default function OrderStatus({ code }: { code: string }) {
           {pending && (
             <div className="row" style={{ justifyContent: "center", marginTop: "1.2rem" }}>
               {order.payment_url && !order.qris && <a className="btn" href={order.payment_url}>Lanjutkan pembayaran <Icon name="arrow" /></a>}
-              <button className="secondary" onClick={retry}><Icon name="refresh" size={15} /> {order.qris ? "Buat QR baru" : "Buat ulang link bayar"}</button>
+              <button className={mustRetry ? undefined : "secondary"} onClick={retry}><Icon name="refresh" size={15} /> {order.qris ? "Buat QR baru" : mustRetry ? "Coba bayar lagi" : "Buat ulang link bayar"}</button>
             </div>
           )}
           {order.status === "EXPIRED" && (
@@ -193,7 +202,7 @@ export default function OrderStatus({ code }: { code: string }) {
                 </div>
                 <div className="stub">
                   <span className="eyebrow">Kursi</span>
-                  <span className="seatno">{seat}</span>
+                  <span className={`seatno${seat.length > 4 ? " long" : ""}`}>{seat}</span>
                   <span className="qr" aria-hidden="true" />
                 </div>
               </div>

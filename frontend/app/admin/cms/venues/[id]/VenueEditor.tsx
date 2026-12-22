@@ -26,8 +26,8 @@ type Drag =
   | { t: "seats"; sx: number; sy: number; orig: Record<string, { dx: number; dy: number }>; moved: boolean }
   | { t: "rotate"; id: string; cx: number; cy: number; a0: number; r0: number }
   | { t: "marquee"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: string[] }
-  | { t: "label"; id: string; sx: number; sy: number; ox: number; oy: number }
-  | { t: "stage"; sx: number; sy: number; ox: number; oy: number };
+  | { t: "label"; id: string; sx: number; sy: number; ox: number; oy: number; moved: boolean }
+  | { t: "stage"; sx: number; sy: number; ox: number; oy: number; moved: boolean };
 
 interface VenueData { id: string; name: string; address: string | null; layout: LayoutDoc | null; locked_keys: string[]; show_count: number; order_count: number }
 
@@ -317,15 +317,13 @@ export default function VenueEditor({ venueId }: { venueId: string | null }) {
     }
     if (kind === "stage") {
       setSel({ kind: "stage" });
-      pushHistory();
-      drag.current = { t: "stage", sx: p.x, sy: p.y, ox: doc.stage!.x, oy: doc.stage!.y };
+      drag.current = { t: "stage", sx: p.x, sy: p.y, ox: doc.stage!.x, oy: doc.stage!.y, moved: false };
       return;
     }
     if (kind === "label") {
       const l = doc.labels.find((x) => x.id === id)!;
       setSel({ kind: "label", id });
-      pushHistory();
-      drag.current = { t: "label", id, sx: p.x, sy: p.y, ox: l.x, oy: l.y };
+      drag.current = { t: "label", id, sx: p.x, sy: p.y, ox: l.x, oy: l.y, moved: false };
       return;
     }
     if (kind === "seat" && mode === "kursi") {
@@ -399,6 +397,9 @@ export default function VenueEditor({ venueId }: { venueId: string | null }) {
       return;
     }
     if (d.t === "label" || d.t === "stage") {
+      // a click that only selects must not count as a change (undo step, "belum disimpan")
+      if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.k < 3) return;
+      if (!d.moved) { pushHistory(); d.moved = true; }
       const nx = fine ? d.ox + p.x - d.sx : snap(d.ox + p.x - d.sx, 2), ny = fine ? d.oy + p.y - d.sy : snap(d.oy + p.y - d.sy, 2);
       liveChange((doc) => {
         if (d.t === "stage" && doc.stage) { doc.stage.x = nx; doc.stage.y = ny; }
@@ -426,8 +427,13 @@ export default function VenueEditor({ venueId }: { venueId: string | null }) {
     if (live.length === 0) { say(false, "Denah belum punya kursi."); return; }
     if (dups.size) { say(false, "Ada nomor kursi yang sama (ditandai merah). Ubah huruf baris atau nomor awal salah satu blok."); return; }
     setBusy(true);
+    // the backend trims class names on seats, so trim them in the drawing too: otherwise
+    // "VIP " loses its colour and default price
+    const saved = clone(doc);
+    for (const c of saved.classes) c.name = c.name.trim();
+    for (const b of saved.blocks) { b.seatClass = b.seatClass.trim(); for (const o of Object.values(b.overrides)) if (o.cls) o.cls = o.cls.trim(); }
     const body = {
-      name: info.name.trim(), address: info.address.trim() || null, layout: doc,
+      name: info.name.trim(), address: info.address.trim() || null, layout: saved,
       seats: live.map((s) => ({ key: s.key, section: s.section.trim(), row_label: s.row_label, seat_number: s.seat_number,
         seat_class: s.seat_class, x: s.x, y: s.y, rotation: s.rotation })),
     };
@@ -663,7 +669,7 @@ export default function VenueEditor({ venueId }: { venueId: string | null }) {
           <div className="modal card seatmap-wrap" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 980, width: "100%" }}>
             <div className="card-title"><h3>Pratinjau: denah yang dilihat pembeli</h3><span className="spacer" /><button type="button" className="ghost sm" onClick={() => setPreview(false)}><Icon name="x" size={15} /> Tutup</button></div>
             <SeatMap preview layout={doc} seats={live.map((s): Seat => ({
-              id: s.key, label: `${s.row_label}${s.seat_number}`, section: s.section, row_label: s.row_label, seat_number: s.seat_number,
+              id: s.key, label: `${s.section.trim()} ${s.row_label}${s.seat_number}`.trim(), section: s.section, row_label: s.row_label, seat_number: s.seat_number,
               seat_class: s.seat_class, price: "0", status: "AVAILABLE", x: s.x, y: s.y, rotation: s.rotation, class_id: null, class_color: colorOf(s.seat_class),
             }))} />
           </div>

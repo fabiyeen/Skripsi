@@ -7,7 +7,7 @@ import Icon from "@/components/Icon";
 import SeatMap from "@/components/SeatMap";
 import { api, API_URL, dateTime, getToken, longDate, rupiah, timeOnly, type AdminOrder, type AdminSeat, type ShowDetail, type ShowSummary } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
-import { useLiveSeats } from "@/lib/useLiveSeats";
+import { useLiveSeats, useVisibleInterval } from "@/lib/useLiveSeats";
 
 const STATUSES: Record<string, string> = {
   "": "Semua status", PAID: "Lunas", PENDING_PAYMENT: "Menunggu bayar", EXPIRED: "Kedaluwarsa",
@@ -25,16 +25,20 @@ export default function AdminShow({ showId }: { showId: string }) {
   const [query, setQuery] = useState("");
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  const [offline, setOffline] = useState(false);
 
   const load = useCallback(() => {
-    api<AdminSeat[]>(`/api/admin/shows/${showId}/seats`, { admin: true }).then(setSeats);
-    api<AdminOrder[]>(`/api/admin/shows/${showId}/orders${filter ? `?status=${filter}` : ""}`, { admin: true }).then(setOrders);
-  }, [showId, filter]);
+    // all orders, filtered below: the totals on top must not change with the filter
+    Promise.all([
+      api<AdminSeat[]>(`/api/admin/shows/${showId}/seats`, { admin: true }).then(setSeats),
+      api<AdminOrder[]>(`/api/admin/shows/${showId}/orders`, { admin: true }).then(setOrders),
+    ]).then(() => setOffline(false)).catch(() => setOffline(true));
+  }, [showId]);
 
   useEffect(() => {
     if (!ready) return;
     api<{ layout: ShowDetail["layout"] }>(`/api/admin/shows/${showId}/classes`, { admin: true }).then((d) => setLayout(d.layout)).catch(() => {});
-    api<ShowSummary[]>("/api/admin/shows", { admin: true }).then((all) => setShow(all.find((s) => s.id === showId) ?? null));
+    api<ShowSummary[]>("/api/admin/shows", { admin: true }).then((all) => setShow(all.find((s) => s.id === showId) ?? null)).catch(() => {});
     load();
   }, [ready, load, showId]);
 
@@ -47,8 +51,15 @@ export default function AdminShow({ showId }: { showId: string }) {
     reloadTimer.current = setTimeout(load, 300); // a burst of changes = one reload
   }, load);
 
+  // The e-ticket goes out a moment after the seat turns "terjual", and that does not
+  // change a seat, so the live feed alone would leave "Tiket terkirim" empty.
+  useVisibleInterval(load, 10000, ready);
+
   async function downloadCsv() {
-    const res = await fetch(`${API_URL}/api/admin/shows/${showId}/orders.csv`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    setMsg("");
+    alertError("");
+    const res = await fetch(`${API_URL}/api/admin/shows/${showId}/orders.csv`, { headers: { Authorization: `Bearer ${getToken()}` } }).catch(() => null);
+    if (!res?.ok) { alertError("CSV gagal diunduh. Muat ulang halaman lalu coba lagi."); return; }
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
     a.href = url;
@@ -70,6 +81,8 @@ export default function AdminShow({ showId }: { showId: string }) {
 
   async function act(o: AdminOrder, action: "cancel" | "resend-ticket") {
     setBusy(true);
+    setMsg("");
+    alertError("");
     try {
       if (action === "cancel") {
         await api(`/api/admin/orders/${o.id}/cancel`, { method: "POST", admin: true, body: JSON.stringify({ reason }) });
@@ -77,11 +90,10 @@ export default function AdminShow({ showId }: { showId: string }) {
         setCancelling(null);
       } else {
         await api(`/api/admin/orders/${o.id}/resend-ticket`, { method: "POST", admin: true });
-        setMsg(`E-tiket ${o.order_code} dikirim ulang ke ${o.buyer_email}.`);
+        setMsg(`E-tiket ${o.order_code} sedang dikirim ulang ke ${o.buyer_email}.`);
       }
       load();
     } catch (e) {
-      setMsg("");
       alertError((e as Error).message);
     } finally {
       setBusy(false);
@@ -94,9 +106,10 @@ export default function AdminShow({ showId }: { showId: string }) {
   const checked = seats.filter((s) => s.checked_in).length;
   const revenue = orders.filter((o) => o.status === "PAID").reduce((sum, o) => sum + Number(o.total_amount), 0);
   const q = query.trim().toLowerCase();
+  const inFilter = filter ? orders.filter((o) => o.status === filter) : orders;
   const shown = q
-    ? orders.filter((o) => [o.order_code, o.buyer_name, o.buyer_email, o.buyer_phone ?? "", o.seats.join(" ")].join(" ").toLowerCase().includes(q))
-    : orders;
+    ? inFilter.filter((o) => [o.order_code, o.buyer_name, o.buyer_email, o.buyer_phone ?? "", o.seats.join(" ")].join(" ").toLowerCase().includes(q))
+    : inFilter;
 
   return (
     <>
@@ -114,11 +127,12 @@ export default function AdminShow({ showId }: { showId: string }) {
 
         <div className="stats">
           <div className="stat-card"><div className="k">Terjual</div><div className="v gold">{booked}<span className="muted" style={{ fontSize: "1rem" }}>/{seats.length}</span></div><div className="s">{held} sedang ditahan</div></div>
-          <div className="stat-card"><div className="k">Pendapatan</div><div className="v">{rupiah(revenue)}</div><div className="s">dari pesanan lunas{filter && filter !== "PAID" ? " (sesuai filter)" : ""}</div></div>
+          <div className="stat-card"><div className="k">Pendapatan</div><div className="v">{rupiah(revenue)}</div><div className="s">dari pesanan lunas</div></div>
           <div className="stat-card"><div className="k">Sudah check-in</div><div className="v">{checked}</div><div className="s">dari {booked} penonton</div></div>
-          <div className="stat-card"><div className="k">Pesanan</div><div className="v">{orders.length}</div><div className="s">{STATUSES[filter]}</div></div>
+          <div className="stat-card"><div className="k">Pesanan</div><div className="v">{orders.length}</div><div className="s">{orders.filter((o) => o.status === "PAID").length} lunas</div></div>
         </div>
 
+        {offline && <div className="alert error" role="alert">Data belum bisa diperbarui. Cek koneksi; halaman ini mencoba lagi sendiri.</div>}
         {msg && <div className="alert ok" role="status">{msg}</div>}
         {err && !cancelling && <div className="alert error" role="alert">{err}</div>}
 
@@ -183,7 +197,8 @@ export default function AdminShow({ showId }: { showId: string }) {
                       <td data-label="Kursi"><div className="seat-pills">{o.seats.map((s) => <span className="seat-pill" key={s}>{s}</span>)}</div></td>
                       <td data-label="Total">{rupiah(o.total_amount)}</td>
                       <td data-label="Dipesan" className="small">{dateTime(o.created_at)}</td>
-                      <td data-label="Tiket" className="small">{dateTime(o.ticket_sent_at)}</td>
+                      <td data-label="Tiket" className="small">{o.ticket_status === "FAILED" ? <span className="error">Gagal terkirim. Cek alamat email, lalu Kirim ulang.</span>
+                        : o.ticket_status === "SENDING" ? <span className="muted">Sedang dikirim…</span> : dateTime(o.ticket_sent_at)}</td>
                       <td data-label="">
                         <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
                           {o.status === "PAID" && <button className="secondary sm" disabled={busy} onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}
