@@ -519,6 +519,13 @@ tbody tr:hover td { background: rgba(201, 162, 74, 0.03); }
 /* check-in */
 .scanner { max-width: 560px; margin: 0 auto; }
 .scan-input { font-size: 1.1rem; padding: 1rem; text-align: center; letter-spacing: 0.05em; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.camera { position: relative; width: min(100%, 46dvh); aspect-ratio: 1; margin: 0 auto; border-radius: var(--radius); overflow: hidden; background: #000; }
+.camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera-frame { position: absolute; inset: 14%; border: 3px solid var(--gold); border-radius: var(--radius); pointer-events: none; }
+.camera-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.camera-hint { text-align: center; margin: 1rem 0 0; }
+.camera ~ button { margin-top: 1rem; }
+.camera-error { margin: 0.9rem 0 0; }
 .scan-result { border-radius: var(--radius); padding: 1.6rem 1.2rem; text-align: center; margin-top: 1rem; border: 1px solid; animation: pop 0.25s ease; }
 .scan-result.valid { background: #0f2c1b; border-color: #2c6b45; }
 .scan-result.used { background: #331310; border-color: #6b2a20; }

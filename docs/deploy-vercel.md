@@ -119,7 +119,9 @@ https://<address>/api/payments/notification
 2. Pay with the QRIS simulator (section 5b of run-it-yourself.md, "Buy a ticket").
 3. The page turns to "Pembayaran berhasil" and the e-ticket arrives by email (check Spam).
 4. Log in at `/admin/login`, open the show, and check that the order is PAID.
-5. Scan the ticket's QR in Admin > Check-in.
+5. On your phone, open Admin > Check-in, tap "Scan dengan kamera", allow the camera, and point it
+   at the ticket's QR (shown on another screen). It says "SILAKAN MASUK"; scan it again after a few
+   seconds and it says "SUDAH DIPAKAI". Use Chrome or Safari, not the browser inside WhatsApp or Instagram.
 
 ## 8. The 30 payments for Bab IV
 
