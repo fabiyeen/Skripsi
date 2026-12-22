@@ -30,13 +30,33 @@ export default function OrderStatus({ code }: { code: string }) {
 
   // check-payment returns the order like GET does, but first asks the gateway whether
   // it was paid. That works even when the gateway's webhook cannot reach us (localhost).
+  // Answers are numbered: on a slow connection two checks can overlap, and an older
+  // answer that arrives late must not replace a newer one.
+  const asked = useRef(0);
+  const shown = useRef(0);
+  const ask = useCallback((path: string, method: "GET" | "POST") => {
+    const n = ++asked.current;
+    return api<Order>(path, { method }).then((o) => {
+      if (n > shown.current) {
+        shown.current = n;
+        setOrder(o);
+      }
+      return o;
+    });
+  }, []);
   const load = useCallback(() => {
-    api<Order>(`/api/orders/${code}/check-payment`, { method: "POST" }).then(setOrder).catch((e) => setError(e.message));
-  }, [code]);
+    ask(`/api/orders/${code}/check-payment`, "POST").catch((e) => setError(e.message));
+  }, [ask, code]);
 
   // keep asking until the e-ticket email is really out, so the page never claims it early
   const waiting = !order || order.status === "PENDING_PAYMENT" || order.ticket_status === "SENDING";
-  useEffect(() => { load(); }, [load]);
+  // First show the order as we know it (the QR appears without waiting for the gateway),
+  // then ask the gateway straight away if it is still unpaid.
+  useEffect(() => {
+    ask(`/api/orders/${code}`, "GET")
+      .then((o) => { if (o.status === "PENDING_PAYMENT") load(); })
+      .catch((e) => setError(e.message));
+  }, [ask, code, load]);
   // Poll until payment is detected. Paused while the tab is hidden (the buyer is in
   // their e-wallet app) and checked straight away when they come back to this page.
   useVisibleInterval(load, 3000, waiting);
