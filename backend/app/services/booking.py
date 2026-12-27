@@ -140,7 +140,7 @@ def hold_seats(db: Session, settings: Settings, show_id: uuid.UUID, show_seat_id
                   phone_wa=(buyer.phone_wa or "").strip() or None)
         db.add(b)
         order = Order(order_code=new_order_code(), buyer=b, show_id=show_id,
-                      status=OrderStatus.PENDING_PAYMENT, total_amount=sum(s.price for s in seats),
+                      status=OrderStatus.PENDING_PAYMENT, total_amount=sum(s.price for s in seats), seat_count=len(seats),
                       extra_fields=buyer.extra_fields, hold_expires_at=expires, created_at=t)
         db.add(order)
         db.flush()

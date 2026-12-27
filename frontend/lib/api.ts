@@ -107,6 +107,11 @@ export interface AdminOrder {
   status: string;
   total_amount: string;
   seats: string[];
+  seat_count: number;
+  /** tickets of this order scanned at the door */
+  checked_in_count: number;
+  /** the scan window of the show is over */
+  check_in_closed: boolean;
   buyer_name: string;
   buyer_email: string;
   buyer_phone: string | null;

@@ -4,11 +4,13 @@ import { useRef, useState } from "react";
 import AdminNav from "@/components/AdminNav";
 import CameraScanner from "@/components/CameraScanner";
 import Icon from "@/components/Icon";
-import { api, ApiError, dateTime } from "@/lib/api";
+import { api, ApiError, dateTime, longDate, timeOnly } from "@/lib/api";
 import { useAdmin } from "@/lib/useAdmin";
 
-interface Result { ticket_code: string; seat: string; buyer: string; already_checked_in: boolean; checked_in_at: string }
+interface Result { ticket_code: string; seat: string; buyer: string; show_title: string; show_starts_at: string; already_checked_in: boolean; checked_in_at: string }
 interface Scan { at: number; ok: boolean; text: string }
+
+const WRONG_TIME: Record<string, string> = { TOO_EARLY: "BELUM WAKTUNYA", TOO_LATE: "SUDAH LEWAT" };
 
 type Verdict = "valid" | "used" | "invalid";
 
@@ -61,8 +63,9 @@ export default function CheckIn() {
     } catch (err) {
       // No answer from the server says nothing about the ticket, so don't call it invalid.
       if (err instanceof ApiError && err.status < 500) {
-        setError({ verdict: "TIDAK VALID", text: err.message });
-        remember(false, `Ditolak: ${err.message}`);
+        const reason = err.body.reason as string | undefined; // set when the ticket is real but for another time
+        setError({ verdict: (reason && WRONG_TIME[reason]) || "TIDAK VALID", text: err.message });
+        remember(false, reason ? `${err.body.seat} · ${err.body.buyer} (${reason === "TOO_LATE" ? "sudah lewat" : "belum waktunya"})` : `Ditolak: ${err.message}`);
       } else {
         setError({ verdict: "COBA LAGI", text: "Tiket belum diperiksa karena koneksi atau server bermasalah. Scan sekali lagi." });
         remember(false, "Belum diperiksa: koneksi bermasalah");
@@ -106,8 +109,9 @@ export default function CheckIn() {
           <div className="verdict">{result.already_checked_in ? "SUDAH DIPAKAI" : "SILAKAN MASUK"}</div>
           <div className="seat-big">{result.seat}</div>
           <div>{result.buyer}</div>
+          <div className="small">{result.show_title} · {longDate(result.show_starts_at)}, {timeOnly(result.show_starts_at)}</div>
           <div className="muted small mono" style={{ marginTop: "0.3rem" }}>{result.ticket_code}</div>
-          <div className="muted small">{result.already_checked_in ? "Pertama kali check-in" : "Check-in"} {dateTime(result.checked_in_at)}</div>
+          <div className="muted small">{result.already_checked_in ? "Pertama kali check-in" : "Kehadiran dicatat"} {dateTime(result.checked_in_at)}</div>
         </div>
       )}
       {error && (

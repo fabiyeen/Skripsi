@@ -39,11 +39,11 @@ import math
 import re
 
 from fastapi import HTTPException
-from sqlalchemy import Engine, delete, func, select, text
+from sqlalchemy import Engine, delete, func, select, text, update
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import Base
-from ..models import OrderItem, Seat, SeatStatus, Show, ShowClass, ShowSeat, Venue
+from ..models import Order, OrderItem, Seat, SeatStatus, Show, ShowClass, ShowSeat, Venue
 
 PALETTE = ["#3f7a5c", "#b8923f", "#4f73b3", "#a0527f", "#3f8f8f", "#b0663a", "#7d72b8", "#6f8f3a"]
 SEAT_GAP = 32      # distance between seat centres in a row (layout units)
@@ -59,6 +59,7 @@ MIGRATIONS = [
     "ALTER TABLE seats ADD COLUMN IF NOT EXISTS layout_key VARCHAR(60)",
     "ALTER TABLE seats ALTER COLUMN seat_class TYPE VARCHAR(40)",
     "ALTER TABLE show_seats ADD COLUMN IF NOT EXISTS class_id UUID REFERENCES show_classes(id)",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS seat_count INTEGER",
 ]
 
 
@@ -297,6 +298,9 @@ def backfill(db: Session) -> None:
     show_ids = db.scalars(select(ShowSeat.show_id).where(ShowSeat.class_id.is_(None)).distinct()).all()
     for sid in show_ids:
         _backfill_show(db, db.get(Show, sid))
+    seats = select(func.count()).where(OrderItem.order_id == Order.id).scalar_subquery()
+    db.execute(update(Order).where(Order.seat_count.is_(None)).values(seat_count=seats),
+               execution_options={"synchronize_session": False})
     db.commit()
 
 

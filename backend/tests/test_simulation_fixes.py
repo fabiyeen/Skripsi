@@ -116,8 +116,10 @@ def test_admin_action_count_is_per_order_and_ignores_check_in(client, show, admi
         codes.append(code)
     with SessionLocal() as db:
         payloads = [t.qr_payload for t in db.scalars(select(Ticket))]
+        db.get(Show, show["id"]).starts_at = now() + timedelta(minutes=30)
+        db.commit()
     for p in payloads:
-        client.post("/api/admin/tickets/check-in", json={"payload": p}, headers=admin_headers)
+        assert client.post("/api/admin/tickets/check-in", json={"payload": p}, headers=admin_headers).status_code == 200
     oid = next(o["id"] for o in _orders(client, show, admin_headers) if o["order_code"] == codes[0])
     client.post(f"/api/admin/orders/{oid}/resend-ticket", headers=admin_headers)
     client.post(f"/api/admin/orders/{oid}/cancel", json={"reason": "x"}, headers=admin_headers)

@@ -110,6 +110,9 @@ class AdminOrderOut(BaseModel):
     status: str
     total_amount: Decimal
     seats: list[str]
+    seat_count: int
+    checked_in_count: int  # tickets of this order scanned at the door
+    check_in_closed: bool  # the show's scan window is over: who is missing did not come
     buyer_name: str
     buyer_email: str
     buyer_phone: str | None

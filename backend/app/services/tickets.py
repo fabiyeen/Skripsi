@@ -10,6 +10,7 @@ import logging
 import secrets
 import smtplib
 import uuid
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from html import escape
 from pathlib import Path
@@ -27,6 +28,7 @@ from ..models import (
     NotificationStatus,
     Order,
     OrderStatus,
+    Show,
     Ticket,
     utcnow,
 )
@@ -78,10 +80,30 @@ MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agust
 
 def _when(dt) -> tuple[str, str]:
     """Indonesian date and time, in the theater's local time (WIB)."""
-    from datetime import timedelta, timezone
     local = dt.astimezone(timezone(timedelta(hours=7)))
     return (f"{DAYS[local.weekday()]}, {local.day} {MONTHS[local.month - 1]} {local.year}",
             local.strftime("%H.%M") + " WIB")
+
+
+def check_in_window(show: Show, settings: Settings) -> tuple[datetime, datetime]:
+    """When tickets of this show can be scanned. Follows the show, so moving a show to
+    another time also moves the window of tickets that were already sent."""
+    opens = show.starts_at - timedelta(minutes=settings.check_in_opens_minutes_before)
+    return opens, opens + timedelta(minutes=settings.check_in_window_minutes)
+
+
+def check_in_refusal(show: Show, settings: Settings, t: datetime) -> tuple[str, str] | None:
+    """(reason, message for the door) when a ticket of this show cannot be scanned at t."""
+    opens, closes = check_in_window(show, settings)
+    if opens <= t < closes:
+        return None
+    date, time = _when(show.starts_at)
+    ticket_for = f"Tiket ini untuk {show.event.title}, {date} pukul {time}, bukan untuk saat ini."
+    if t < opens:
+        opens_date, opens_time = _when(opens)
+        day = "" if opens_date == _when(t)[0] else f"{opens_date} "
+        return "TOO_EARLY", f"{ticket_for} QR baru bisa di-scan mulai {day}pukul {opens_time}."
+    return "TOO_LATE", f"{ticket_for} QR sudah tidak berlaku sejak pukul {_when(closes)[1]}."
 
 
 def _ticket_html(i: int, t: Ticket, title: str, date: str, time: str, venue: str, name: str) -> str:
@@ -116,6 +138,7 @@ def build_email(order: Order, tickets: list[Ticket], settings: Settings) -> Emai
     tickets = sorted(tickets, key=lambda t: (t.order_item.show_seat.seat.row_label, t.order_item.show_seat.seat.seat_number))
     title, venue, name = show.event.title, show.venue.name, order.buyer.full_name
     date, time = _when(show.starts_at)
+    scan = " sampai ".join(_when(t)[1] for t in check_in_window(show, settings))
     msg = EmailMessage()
     msg["Subject"] = f"E-tiket {title} - {order.order_code}"
     msg["From"] = settings.email_from
@@ -125,6 +148,7 @@ def build_email(order: Order, tickets: list[Ticket], settings: Settings) -> Emai
         f"{title}\n{date}, {time}\n{venue}\n\n"
         + "\n".join(f"- Kursi {t.order_item.show_seat.seat.label}: {t.ticket_code}" for t in tickets)
         + "\n\nTunjukkan QR code terlampir di pintu masuk. Satu QR berlaku untuk satu orang.\n"
+        f"QR bisa di-scan pukul {scan} pada hari pertunjukan.\n"
         f"\nSalam,\n{settings.theater_name}\n"
     )
     contact = []
@@ -147,7 +171,8 @@ def build_email(order: Order, tickets: list[Ticket], settings: Settings) -> Emai
    <tr><td style="padding:24px 4px 8px;font-family:{SANS};color:#efe6d2;font-size:15px;line-height:1.6">
     <p style="margin:0 0 8px">Halo {escape(name)},</p>
     <p style="margin:0 0 8px">Pembayaran pesanan <b style="color:{GOLD}">{order.order_code}</b> sudah kami terima.
-    Berikut e-tiket Anda. Tunjukkan QR code di pintu masuk; satu QR berlaku untuk satu orang.</p>
+    Berikut e-tiket Anda. Tunjukkan QR code di pintu masuk; satu QR berlaku untuk satu orang.
+    QR bisa di-scan pukul {scan} pada hari pertunjukan.</p>
    </td></tr>
    <tr><td style="padding:8px 0">{tickets_html}</td></tr>
    <tr><td style="padding:8px 4px 0;font-family:{SANS};color:#9a8f7a;font-size:13px;line-height:1.6">

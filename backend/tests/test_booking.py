@@ -142,8 +142,8 @@ def test_webhook_rejects_bad_signature_and_is_idempotent(client, show):
 
 
 def test_validation(client, show):
-    seats = [s["id"] for s in show["seats"][:7]]
-    assert order(client, show, seats).status_code == 422  # max 6 per order
+    seats = [s["id"] for s in show["seats"][:11]]
+    assert order(client, show, seats).status_code == 422  # max 10 per order
     assert order(client, show, []).status_code == 422
     assert order(client, show, seats[:1], {**BUYER, "phone_wa": ""}).status_code == 422
 

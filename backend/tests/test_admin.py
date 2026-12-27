@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from app.config import get_settings
 
 from .conftest import order, pay
@@ -36,12 +38,15 @@ def test_check_in(client, show, admin_headers):
     from sqlalchemy import select
 
     from app.db import SessionLocal
-    from app.models import Ticket
+    from app.models import Show, Ticket
+    from app.services.booking import now
 
     code = order(client, show, [show["seats"][2]["id"]]).json()["order_code"]
     pay(client, code)
     with SessionLocal() as db:
         payload = db.scalars(select(Ticket)).one().qr_payload
+        db.get(Show, show["id"]).starts_at = now() + timedelta(minutes=30)
+        db.commit()
     r = client.post("/api/admin/tickets/check-in", json={"payload": payload}, headers=admin_headers)
     assert r.status_code == 200 and r.json()["already_checked_in"] is False
     r = client.post("/api/admin/tickets/check-in", json={"payload": payload}, headers=admin_headers)
