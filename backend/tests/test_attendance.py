@@ -3,7 +3,7 @@ check-in window, attendance per order, and the seat count stored on each order."
 
 import csv
 import io
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select, text
@@ -145,3 +145,106 @@ def test_dashboard_and_csv_show_who_came(client, show, admin_headers):
     raw = client.get(f"/api/admin/shows/{show['id']}/orders.csv", headers=admin_headers).content
     line = next(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
     assert (line["order_code"], line["seat_count"], line["checked_in"]) == (code, "3", "2")
+
+
+# ---- start and end time for scanning, per show (Admin > Konten)
+
+def _detail(client, show, headers):
+    return client.get(f"/api/admin/shows/{show['id']}/detail", headers=headers).json()
+
+
+def _patch(client, show, headers, **times):
+    body = {k: v.isoformat() if v else None for k, v in times.items()}
+    return client.patch(f"/api/admin/shows/{show['id']}", json=body, headers=headers)
+
+
+def _window(detail):
+    return tuple(datetime.fromisoformat(detail[k]) for k in ("starts_at", "check_in_opens_at", "check_in_closes_at"))
+
+
+def test_window_defaults_to_one_hour_before_and_three_hours_long(client, show, admin_headers):
+    d = _detail(client, show, admin_headers)
+    start, opens, closes = _window(d)
+    assert (start - opens, closes - opens) == (timedelta(hours=1), timedelta(hours=3))
+    assert d["check_in_custom"] is False
+
+
+def test_admin_times_decide_when_a_ticket_can_be_scanned(client, show, admin_headers):
+    _, (payload,) = _paid(client, show)
+    start = _window(_detail(client, show, admin_headers))[0]  # two weeks away
+    r = _patch(client, show, admin_headers, check_in_opens_at=now() + timedelta(minutes=5), check_in_closes_at=start)
+    assert r.status_code == 200 and r.json()["check_in_custom"] is True
+    assert _scan(client, admin_headers, payload).json()["reason"] == "TOO_EARLY"
+    _patch(client, show, admin_headers, check_in_opens_at=now() - timedelta(minutes=5))
+    assert _scan(client, admin_headers, payload).status_code == 200
+
+
+def test_end_time_closes_the_scan(client, show, admin_headers):
+    _, (payload,) = _paid(client, show)
+    _start_in(show, -20)
+    _patch(client, show, admin_headers, check_in_closes_at=now() - timedelta(minutes=10))
+    assert _scan(client, admin_headers, payload).json()["reason"] == "TOO_LATE"
+    assert _row(client, show, admin_headers)["check_in_closed"] is True
+
+
+def test_empty_times_go_back_to_the_default(client, show, admin_headers):
+    before = _detail(client, show, admin_headers)
+    start = _window(before)[0]
+    _patch(client, show, admin_headers, check_in_opens_at=start - timedelta(hours=2), check_in_closes_at=start)
+    assert _patch(client, show, admin_headers, check_in_opens_at=None, check_in_closes_at=None).json() == before
+
+
+@pytest.mark.parametrize("opens, closes", [(1, 2), (-3, -2), (-1, -1)])  # hours from the start
+def test_window_must_include_the_start_of_the_show(client, show, admin_headers, opens, closes):
+    before = _detail(client, show, admin_headers)
+    start = _window(before)[0]
+    r = _patch(client, show, admin_headers, check_in_opens_at=start + timedelta(hours=opens),
+               check_in_closes_at=start + timedelta(hours=closes))
+    assert r.status_code == 422 and "scan" in r.json()["detail"].lower()
+    assert _detail(client, show, admin_headers) == before
+
+
+def test_moving_the_show_moves_its_own_scan_times_along(client, show, admin_headers):
+    start = _window(_detail(client, show, admin_headers))[0]
+    _patch(client, show, admin_headers, check_in_opens_at=start - timedelta(minutes=90),
+           check_in_closes_at=start + timedelta(minutes=30))
+    s, o, c = _window(_patch(client, show, admin_headers, starts_at=start + timedelta(days=3)).json())
+    assert (s - start, s - o, c - s) == (timedelta(days=3), timedelta(minutes=90), timedelta(minutes=30))
+
+
+def test_email_names_the_dates_when_scanning_opens_on_another_day(client, show):
+    _paid(client, show)
+    with SessionLocal() as db:
+        o = db.scalars(select(Order)).one()
+        o.show.starts_at = datetime(2027, 1, 5, 12, tzinfo=timezone.utc)
+        o.show.check_in_opens_at = datetime(2027, 1, 4, 3, tzinfo=timezone.utc)
+        msg = tickets.build_email(o, [i.ticket for i in o.items], Settings(_env_file=None))
+        for kind in ("plain", "html"):
+            assert ("Senin, 4 Januari 2027 pukul 10.00 WIB sampai Selasa, 5 Januari 2027 pukul 21.00 WIB"
+                    in msg.get_body((kind,)).get_content())
+
+
+def test_database_of_the_previous_version_gets_the_new_columns(client, show):
+    with engine.begin() as c:
+        c.execute(text("ALTER TABLE shows DROP COLUMN IF EXISTS check_in_opens_at, DROP COLUMN IF EXISTS check_in_closes_at"))
+    init_db()
+    with SessionLocal() as db:
+        assert db.scalar(text("SELECT count(*) FROM shows WHERE check_in_opens_at IS NULL AND check_in_closes_at IS NULL")) == 2
+
+
+def test_shows_at_the_same_time_keep_their_order_after_an_edit(client, show, admin_headers):
+    """Otherwise two schedule cards swap places in Konten and the admin edits the wrong one."""
+    start = _window(_detail(client, show, admin_headers))[0]
+    ids = [s["id"] for s in client.get("/api/shows").json()]
+    with SessionLocal() as db:
+        for sh in db.scalars(select(Show)):
+            sh.starts_at = start
+        db.commit()
+
+    def listed():
+        return [s["id"] for s in client.get(f"/api/admin/events/{show['event_id']}", headers=admin_headers).json()["shows"]]
+
+    before = listed()
+    for sid in ids:
+        _patch(client, {"id": sid}, admin_headers, check_in_closes_at=start + timedelta(hours=1))
+        assert listed() == before

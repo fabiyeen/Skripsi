@@ -162,7 +162,7 @@ def list_events(db: Session = Depends(get_db), _: AdminUser = Depends(current_ad
     return [{"id": e.id, "title": e.title, "description": e.description, "poster_url": e.poster_url,
              "shows": [str(s.id) for s in e.shows],
              "schedule": [{"id": s.id, "starts_at": s.starts_at, "status": s.status}
-                          for s in sorted(e.shows, key=lambda x: x.starts_at)]}
+                          for s in sorted(e.shows, key=lambda x: (x.starts_at, x.id))]}
             for e in db.scalars(select(Event).order_by(Event.created_at.desc()))]
 
 

@@ -156,6 +156,11 @@ function ShowEditor({ show, onChanged, say }: { show: AdminShowDetail; onChanged
           </select>
         </label>
       </div>
+      {/* new key = fresh fields when the saved times change, e.g. after moving the show */}
+      <ScanTimes key={show.check_in_opens_at + show.check_in_closes_at} show={show} busy={busy}
+        save={(opens, closes) => run(() => api(`/api/admin/shows/${show.id}`, {
+          method: "PATCH", admin: true, body: JSON.stringify({ check_in_opens_at: opens, check_in_closes_at: closes }),
+        }), opens ? "Jam scan tiket disimpan." : "Jam scan tiket kembali ke bawaan.")} />
       <div className="price-grid" style={{ marginTop: "0.9rem" }}>
         {show.prices.map((p) => (
           <label key={p.seat_class}><i className="class-dot" style={{ background: p.color ?? "#3f7a5c" }} />{CLASS_LABEL(p.seat_class)} (Rp)
@@ -173,6 +178,29 @@ function ShowEditor({ show, onChanged, say }: { show: AdminShowDetail; onChanged
         {show.order_count === 0 && <button type="button" className="danger sm" disabled={busy} onClick={remove}><Icon name="trash" size={14} /> Hapus jadwal</button>}
       </div>
     </div>
+  );
+}
+
+/** From when until when the tickets of this show can be scanned at the door. */
+function ScanTimes({ show, busy, save }: { show: AdminShowDetail; busy: boolean; save: (opens: string | null, closes: string | null) => void }) {
+  const saved = { opens: toLocalInput(show.check_in_opens_at), closes: toLocalInput(show.check_in_closes_at) };
+  const [opens, setOpens] = useState(saved.opens);
+  const [closes, setCloses] = useState(saved.closes);
+  const changed = opens !== saved.opens || closes !== saved.closes;
+  return (
+    <>
+      <div className="row" style={{ alignItems: "flex-end", marginTop: "0.9rem" }}>
+        <label>Scan tiket mulai (WIB)
+          <input type="datetime-local" required value={opens} onChange={(e) => setOpens(e.target.value)} />
+        </label>
+        <label>Scan tiket selesai (WIB)
+          <input type="datetime-local" required value={closes} onChange={(e) => setCloses(e.target.value)} />
+        </label>
+        <button type="button" className="secondary sm" disabled={busy || !changed || !opens || !closes} onClick={() => save(fromLocalInput(opens), fromLocalInput(closes))}>Simpan jam scan</button>
+        {show.check_in_custom && <button type="button" className="ghost sm" disabled={busy} onClick={() => save(null, null)}>Pakai bawaan</button>}
+      </div>
+      <span className="hint">{show.check_in_custom ? "Jam scan khusus jadwal ini. Kalau tanggal pentas diubah, jam ini ikut bergeser." : "Bawaan, dihitung dari jam pentas. Ubah kalau jadwal ini perlu jam lain."} Email tiket yang sudah terkirim tetap menulis jam lama.</span>
+    </>
   );
 }
 

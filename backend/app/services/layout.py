@@ -60,6 +60,8 @@ MIGRATIONS = [
     "ALTER TABLE seats ALTER COLUMN seat_class TYPE VARCHAR(40)",
     "ALTER TABLE show_seats ADD COLUMN IF NOT EXISTS class_id UUID REFERENCES show_classes(id)",
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS seat_count INTEGER",
+    "ALTER TABLE shows ADD COLUMN IF NOT EXISTS check_in_opens_at TIMESTAMPTZ",
+    "ALTER TABLE shows ADD COLUMN IF NOT EXISTS check_in_closes_at TIMESTAMPTZ",
 ]
 
 
@@ -78,8 +80,9 @@ def migrate(engine: Engine) -> None:
     that could block or deadlock with a booking, so an up-to-date database is left alone."""
     if _has_all_columns(engine):
         return
-    with engine.begin() as conn:
-        for sql in MIGRATIONS:
+    for sql in MIGRATIONS:
+        # One transaction each: holding locks on several tables could deadlock with a booking.
+        with engine.begin() as conn:
             conn.execute(text(sql))
 
 

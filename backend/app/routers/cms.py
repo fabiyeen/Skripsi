@@ -20,6 +20,7 @@ from ..schemas import AdminShowDetail, ClassPrice, EventUpdate, PricesIn, ShowCl
 from ..services.layout import show_classes
 from ..services.audit import log
 from ..services.site import set_values, site_content
+from ..services.tickets import check_in_window
 from ..storage import ImageError, clean_image, get_storage
 from .common import effective_status, load_seats, public_layout, seat_out
 
@@ -59,7 +60,7 @@ def _drop_old_upload(old: str | None, new: str | None, db: Session, s: Settings)
 @router.get("/events/{event_id}")
 def get_event(event_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUser = Depends(current_admin)):
     e = db.get(Event, event_id) or _404("Produksi")
-    shows = sorted(e.shows, key=lambda x: x.starts_at)
+    shows = sorted(e.shows, key=lambda x: (x.starts_at, x.id))
     return {"id": e.id, "title": e.title, "description": e.description, "poster_url": e.poster_url,
             "shows": [_show_detail(db, sh) for sh in shows]}
 
@@ -112,9 +113,12 @@ def _show_detail(db: Session, sh: Show) -> AdminShowDetail:
                          sold_or_held=sum(1 for x in by_class[c.id] if effective_status(x) != "AVAILABLE"))
               for c in show_classes(db, sh.id)]
     orders = db.scalar(select(func.count()).select_from(Order).where(Order.show_id == sh.id))
+    opens, closes = check_in_window(sh, get_settings())
     return AdminShowDetail(id=sh.id, event_id=sh.event_id, venue_id=sh.venue_id, venue_name=sh.venue.name,
                            starts_at=sh.starts_at, sales_open_at=sh.sales_open_at,
-                           sales_close_at=sh.sales_close_at, status=sh.status, order_count=orders or 0,
+                           sales_close_at=sh.sales_close_at, check_in_opens_at=opens, check_in_closes_at=closes,
+                           check_in_custom=bool(sh.check_in_opens_at or sh.check_in_closes_at),
+                           status=sh.status, order_count=orders or 0,
                            prices=prices)
 
 
@@ -130,8 +134,18 @@ def update_show(show_id: uuid.UUID, body: ShowUpdate, db: Session = Depends(get_
     changes = body.model_dump(exclude_unset=True)
     if "starts_at" in changes and changes["starts_at"] is None:
         raise HTTPException(422, "Tanggal pentas wajib diisi")
+    if "starts_at" in changes:
+        # Scan times the admin set for this show move along with it.
+        moved = changes["starts_at"] - sh.starts_at
+        for k in ("check_in_opens_at", "check_in_closes_at"):
+            if k not in changes and getattr(sh, k):
+                changes[k] = getattr(sh, k) + moved
     for k, v in changes.items():
         setattr(sh, k, v)
+    opens, closes = check_in_window(sh, get_settings())
+    if not (opens <= sh.starts_at <= closes and opens < closes):
+        db.rollback()
+        raise HTTPException(422, "Scan tiket harus mulai sebelum pentas dimulai dan selesai setelah pentas dimulai")
     if sh.sales_open_at and sh.sales_close_at and sh.sales_open_at >= sh.sales_close_at:
         raise HTTPException(422, "Penjualan harus dibuka sebelum ditutup")
     log(db, admin.email, "SHOW_UPDATED", event_id=sh.event_id, show=sh.id,
