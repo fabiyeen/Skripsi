@@ -23,6 +23,5 @@ the code. Most items are a line in `backend/.env`.
 
 - Admin forms for creating productions, venues and shows (the API exists, see `/docs`).
 - WhatsApp delivery (provider not chosen).
-- Camera QR scanning at the door (check-in page accepts pasted or scanner input).
 - Database migrations with Alembic (tables are created on startup for now).
 - Deployment config.
