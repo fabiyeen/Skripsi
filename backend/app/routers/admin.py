@@ -48,7 +48,7 @@ from ..ratelimit import limit_login
 from ..services import booking, layout, metrics
 from ..services.audit import log
 from ..services.site import default_prices
-from ..services.tickets import queue_delivery, verify_ticket_payload
+from ..services.tickets import check_in_refusal, check_in_window, queue_delivery, verify_ticket_payload
 from .common import load_seats, order_seats, seat_out, show_summary, ticket_status
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -237,12 +237,14 @@ def admin_seat_map(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUs
     return out
 
 
-def _admin_order(o: Order) -> AdminOrderOut:
+def _admin_order(o: Order, s: Settings) -> AdminOrderOut:
     sent = [n.sent_at for n in o.notifications if n.status == NotificationStatus.SENT and n.sent_at]
     settled = next((p for p in o.payments if p.status == "SETTLED"), None)
     return AdminOrderOut(
         id=o.id, order_code=o.order_code, status=o.status, total_amount=o.total_amount,
-        seats=order_seats(o), buyer_name=o.buyer.full_name,
+        seats=order_seats(o), seat_count=o.seat_count or len(o.items),
+        checked_in_count=sum(1 for i in o.items if i.ticket and i.ticket.checked_in_at),
+        check_in_closed=booking.now() >= check_in_window(o.show, s)[1], buyer_name=o.buyer.full_name,
         buyer_email=o.buyer.email, buyer_phone=o.buyer.phone_wa, extra_fields=o.extra_fields or {},
         created_at=o.created_at, paid_at=o.paid_at, ticket_sent_at=min(sent) if sent else None,
         payment_method=settled.method if settled else None, ticket_status=ticket_status(o),
@@ -251,11 +253,11 @@ def _admin_order(o: Order) -> AdminOrderOut:
 
 @router.get("/shows/{show_id}/orders", response_model=list[AdminOrderOut])
 def admin_orders(show_id: uuid.UUID, status: str | None = None, db: Session = Depends(get_db),
-                 _: AdminUser = Depends(current_admin)):
+                 _: AdminUser = Depends(current_admin), s: Settings = Depends(get_settings)):
     q = select(Order).where(Order.show_id == show_id).order_by(Order.created_at.desc())
     if status:
         q = q.where(Order.status == status)
-    return [_admin_order(o) for o in db.scalars(q)]
+    return [_admin_order(o, s) for o in db.scalars(q)]
 
 
 @router.get("/shows/{show_id}/orders.csv")
@@ -266,12 +268,12 @@ def export_orders(show_id: uuid.UUID, db: Session = Depends(get_db), _: AdminUse
     buf = io.StringIO()
     buf.write("\ufeff")  # BOM: without it Excel garbles names like "José"
     w = csv.writer(buf)
-    w.writerow(["order_code", "status", "seats", "total", "name", "email", "phone_wa",
-                "created_at", "paid_at", "ticket_sent_at", *extra_keys])
+    w.writerow(["order_code", "status", "seats", "seat_count", "total", "name", "email", "phone_wa",
+                "created_at", "paid_at", "ticket_sent_at", "checked_in", *extra_keys])
     q = select(Order).where(Order.show_id == show_id).order_by(Order.created_at)
-    for o in map(_admin_order, db.scalars(q)):
-        w.writerow([_csv_safe(x) for x in [o.order_code, o.status, ", ".join(o.seats), f"{o.total_amount:.0f}", o.buyer_name, o.buyer_email,
-                    o.buyer_phone or "", _wib(o.created_at), _wib(o.paid_at), _wib(o.ticket_sent_at),
+    for o in (_admin_order(x, s) for x in db.scalars(q)):
+        w.writerow([_csv_safe(x) for x in [o.order_code, o.status, ", ".join(o.seats), o.seat_count, f"{o.total_amount:.0f}", o.buyer_name, o.buyer_email,
+                    o.buyer_phone or "", _wib(o.created_at), _wib(o.paid_at), _wib(o.ticket_sent_at), o.checked_in_count,
                     *[o.extra_fields.get(k, "") for k in extra_keys]]])
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f'attachment; filename="orders-{show_id}.csv"'})
@@ -330,11 +332,18 @@ def check_in(body: CheckInIn, db: Session = Depends(get_db), admin: AdminUser = 
     if order.status != OrderStatus.PAID:
         raise HTTPException(409, f"Pesanan berstatus {order.status}")
     already = t.checked_in_at is not None
+    show, seat = order.show, t.order_item.show_seat.seat.label
     if not already:
+        refusal = check_in_refusal(show, s, booking.now())
+        if refusal:
+            raise booking.BookingError(refusal[1], 409, {
+                "reason": refusal[0], "seat": seat, "buyer": order.buyer.full_name,
+                "show_title": show.event.title, "show_starts_at": show.starts_at.isoformat()})
         t.checked_in_at = booking.now()
         log(db, admin.email, "TICKET_CHECKED_IN", order_id=order.id, ticket=code)
     db.commit()
-    return {"ticket_code": code, "seat": t.order_item.show_seat.seat.label, "buyer": order.buyer.full_name,
+    return {"ticket_code": code, "seat": seat, "buyer": order.buyer.full_name,
+            "show_title": show.event.title, "show_starts_at": show.starts_at,
             "already_checked_in": already, "checked_in_at": t.checked_in_at}
 
 

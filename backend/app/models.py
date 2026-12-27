@@ -251,6 +251,9 @@ class Order(Base):
     show_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shows.id"), index=True)
     status: Mapped[str] = mapped_column(String(20), default=OrderStatus.PENDING_PAYMENT)
     total_amount: Mapped[Decimal] = mapped_column(MONEY)
+    # How many seats were ordered. Empty only for orders made by an older version of the
+    # app; layout.backfill() fills those in at the next start.
+    seat_count: Mapped[int | None] = mapped_column(Integer)
     extra_fields: Mapped[dict] = mapped_column(JSONB, default=dict)
     payment_url: Mapped[str | None] = mapped_column(String(500))
     hold_expires_at: Mapped[datetime] = mapped_column(TS)
@@ -297,6 +300,7 @@ class Ticket(Base):
     ticket_code: Mapped[str] = mapped_column(String(40), unique=True)
     qr_payload: Mapped[str] = mapped_column(Text)
     issued_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    # Attendance: when this ticket was scanned at the door. Empty = has not come.
     checked_in_at: Mapped[datetime | None] = mapped_column(TS)
     order_item: Mapped[OrderItem] = relationship(back_populates="ticket")
 

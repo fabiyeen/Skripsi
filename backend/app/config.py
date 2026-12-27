@@ -41,7 +41,11 @@ class Settings(BaseSettings):
     # --- business rules (UNCONFIRMED, revisit after interview) ---
     theater_name: str = "Teater Rintisan"
     hold_minutes: int = 10
-    max_seats_per_order: int = 6
+    max_seats_per_order: int = 10
+    # A ticket's QR can be scanned from this long before its show starts, for this long
+    # (so 60 and 180 = from 1 hour before the start until 2 hours after it).
+    check_in_opens_minutes_before: int = 60
+    check_in_window_minutes: int = 180
     # Default price per seat class for new shows. Only the starting value: once the admin
     # saves default prices in the CMS (Konten > Tampilan situs), those win.
     seat_prices: dict[str, Decimal] = {"REGULAR": Decimal("50000"), "VIP": Decimal("100000")}

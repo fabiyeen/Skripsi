@@ -7,7 +7,8 @@ the code. Most items are a line in `backend/.env`.
 |---|---|---|
 | How long should a seat be held while paying? | 10 minutes | `HOLD_MINUTES` |
 | Ticket prices and seat classes | REGULAR 50,000, VIP 100,000 | Admin > Konten (per schedule, and defaults for new ones). `SEAT_PRICES` is only the starting default |
-| Max tickets per buyer | 6 | `MAX_SEATS_PER_ORDER` |
+| Max tickets per order | 10 (stakeholder, 26 Dec 2026) | `MAX_SEATS_PER_ORDER` |
+| When can a ticket be scanned? | from 1 hour before the show, for 3 hours | `CHECK_IN_OPENS_MINUTES_BEFORE`, `CHECK_IN_WINDOW_MINUTES` |
 | What buyer data do they need? | name, email, WhatsApp | `BUYER_PHONE_REQUIRED`, `FORM_EXTRA_FIELDS` (extra questions appear on the form, in the dashboard and in the CSV automatically) |
 | Venue layout | 8 rows x 12 seats, rows A-B VIP (demo) | `POST /api/admin/venues`, or edit `app/seed.py`. Irregular layouts: add rows to the `seats` table |
 | Which payment gateway? | Midtrans Snap (sandbox), mock for demos | `PAYMENT_GATEWAY`, `MIDTRANS_SERVER_KEY`. Another gateway: add a file next to `app/payments/midtrans.py` with the same two methods |
@@ -23,6 +24,5 @@ the code. Most items are a line in `backend/.env`.
 
 - Admin forms for creating productions, venues and shows (the API exists, see `/docs`).
 - WhatsApp delivery (provider not chosen).
-- Camera QR scanning at the door (check-in page accepts pasted or scanner input).
 - Database migrations with Alembic (tables are created on startup for now).
 - Deployment config.

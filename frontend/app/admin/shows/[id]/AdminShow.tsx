@@ -15,6 +15,14 @@ const STATUSES: Record<string, string> = {
 };
 const SEAT_STATUS: Record<string, string> = { AVAILABLE: "Tersedia", HELD: "Ditahan", BOOKED: "Terjual" };
 
+/** Who of this order came to the show, from the tickets scanned at the door. */
+function attendance(o: AdminOrder) {
+  if (o.status !== "PAID") return "-";
+  if (o.checked_in_count >= o.seat_count) return <span className="ok">Hadir {o.checked_in_count}/{o.seat_count}</span>;
+  if (o.checked_in_count > 0) return `Hadir ${o.checked_in_count}/${o.seat_count}`;
+  return o.check_in_closed ? <span className="error">Tidak hadir</span> : <span className="muted">Belum datang</span>;
+}
+
 export default function AdminShow({ showId }: { showId: string }) {
   const ready = useAdmin();
   const [show, setShow] = useState<ShowSummary | null>(null);
@@ -186,7 +194,7 @@ export default function AdminShow({ showId }: { showId: string }) {
           {shown.length === 0 ? <p className="muted">Tidak ada pesanan.</p> : (
             <div className="table-wrap">
               <table className="responsive">
-                <thead><tr><th>Kode</th><th>Status</th><th>Pembeli</th><th>Kursi</th><th>Total</th><th>Dipesan</th><th>Tiket terkirim</th><th></th></tr></thead>
+                <thead><tr><th>Kode</th><th>Status</th><th>Pembeli</th><th>Kursi</th><th>Total</th><th>Dipesan</th><th>Tiket terkirim</th><th>Kehadiran</th><th></th></tr></thead>
                 <tbody>
                   {shown.map((o) => (
                     <tr key={o.id}>
@@ -194,13 +202,14 @@ export default function AdminShow({ showId }: { showId: string }) {
                       <td data-label="Status"><span className={`badge ${o.status}`}>{STATUSES[o.status] ?? o.status}</span></td>
                       <td data-label="Pembeli"><div>{o.buyer_name}<div className="muted small">{o.buyer_email}<br />{o.buyer_phone}</div>
                         {Object.entries(o.extra_fields).map(([k, v]) => <div key={k} className="muted tiny">{k}: {v}</div>)}</div></td>
-                      <td data-label="Kursi"><div className="seat-pills">{o.seats.map((s) => <span className="seat-pill" key={s}>{s}</span>)}</div></td>
+                      <td data-label="Kursi"><div><div className="muted tiny">{o.seat_count} kursi</div><div className="seat-pills" style={{ minWidth: "5.8rem" }}>{o.seats.map((s) => <span className="seat-pill" key={s}>{s}</span>)}</div></div></td>
                       <td data-label="Total">{rupiah(o.total_amount)}</td>
                       <td data-label="Dipesan" className="small">{dateTime(o.created_at)}</td>
                       <td data-label="Tiket" className="small">{o.ticket_status === "FAILED" ? <span className="error">Gagal terkirim. Cek alamat email, lalu Kirim ulang.</span>
                         : o.ticket_status === "SENDING" ? <span className="muted">Sedang dikirim…</span> : dateTime(o.ticket_sent_at)}</td>
+                      <td data-label="Kehadiran" className="small">{attendance(o)}</td>
                       <td data-label="">
-                        <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
+                        <div className="row" style={{ gap: "0.4rem" }}>
                           {o.status === "PAID" && <button className="secondary sm" disabled={busy} onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}
                           {["PAID", "PENDING_PAYMENT", "REFUND_REQUIRED"].includes(o.status) && <button className="danger sm" onClick={() => { setReason(""); alertError(""); setCancelling(o); }}>Batalkan</button>}
                         </div>
