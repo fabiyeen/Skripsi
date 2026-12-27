@@ -202,14 +202,14 @@ export default function AdminShow({ showId }: { showId: string }) {
                       <td data-label="Status"><span className={`badge ${o.status}`}>{STATUSES[o.status] ?? o.status}</span></td>
                       <td data-label="Pembeli"><div>{o.buyer_name}<div className="muted small">{o.buyer_email}<br />{o.buyer_phone}</div>
                         {Object.entries(o.extra_fields).map(([k, v]) => <div key={k} className="muted tiny">{k}: {v}</div>)}</div></td>
-                      <td data-label="Kursi"><div><div className="muted tiny">{o.seat_count} kursi</div><div className="seat-pills" style={{ minWidth: "8.5rem" }}>{o.seats.map((s) => <span className="seat-pill" key={s}>{s}</span>)}</div></div></td>
+                      <td data-label="Kursi"><div><div className="muted tiny">{o.seat_count} kursi</div><div className="seat-pills" style={{ minWidth: "5.8rem" }}>{o.seats.map((s) => <span className="seat-pill" key={s}>{s}</span>)}</div></div></td>
                       <td data-label="Total">{rupiah(o.total_amount)}</td>
                       <td data-label="Dipesan" className="small">{dateTime(o.created_at)}</td>
                       <td data-label="Tiket" className="small">{o.ticket_status === "FAILED" ? <span className="error">Gagal terkirim. Cek alamat email, lalu Kirim ulang.</span>
                         : o.ticket_status === "SENDING" ? <span className="muted">Sedang dikirim…</span> : dateTime(o.ticket_sent_at)}</td>
                       <td data-label="Kehadiran" className="small">{attendance(o)}</td>
                       <td data-label="">
-                        <div className="row" style={{ gap: "0.4rem", flexWrap: "nowrap" }}>
+                        <div className="row" style={{ gap: "0.4rem" }}>
                           {o.status === "PAID" && <button className="secondary sm" disabled={busy} onClick={() => act(o, "resend-ticket")}>Kirim ulang</button>}
                           {["PAID", "PENDING_PAYMENT", "REFUND_REQUIRED"].includes(o.status) && <button className="danger sm" onClick={() => { setReason(""); alertError(""); setCancelling(o); }}>Batalkan</button>}
                         </div>
