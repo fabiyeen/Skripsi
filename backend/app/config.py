@@ -43,7 +43,8 @@ class Settings(BaseSettings):
     hold_minutes: int = 10
     max_seats_per_order: int = 10
     # A ticket's QR can be scanned from this long before its show starts, for this long
-    # (so 60 and 180 = from 1 hour before the start until 2 hours after it).
+    # (so 60 and 180 = from 1 hour before the start until 2 hours after it). Only the
+    # default: the admin can set other times per show in Konten.
     check_in_opens_minutes_before: int = 60
     check_in_window_minutes: int = 180
     # Default price per seat class for new shows. Only the starting value: once the admin

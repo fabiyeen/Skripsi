@@ -176,7 +176,9 @@ export async function uploadImage(file: File): Promise<string> {
 export interface ClassPrice { seat_class: string; price: string; seats: number; sold_or_held: number; id: string | null; color: string | null }
 export interface AdminShowDetail {
   id: string; event_id: string; venue_id: string; venue_name: string; starts_at: string;
-  sales_open_at: string | null; sales_close_at: string | null; status: string; order_count: number; prices: ClassPrice[];
+  sales_open_at: string | null; sales_close_at: string | null; status: string;
+  /** when tickets can be scanned; check_in_custom = set by the admin, else the default window */
+  check_in_opens_at: string; check_in_closes_at: string; check_in_custom: boolean; order_count: number; prices: ClassPrice[];
 }
 export interface AdminEvent {
   id: string; title: string; description: string | null; poster_url: string | null;

@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import AwareDatetime, BaseModel, EmailStr, Field
 
 # A seat price set by the admin (rupiah). Must be > 0: gateways reject free orders.
 Price = Annotated[Decimal, Field(gt=0, le=100_000_000, decimal_places=2)]
@@ -187,9 +187,12 @@ class ShowCreate(BaseModel):
 class ShowUpdate(BaseModel):
     """Only the fields sent are changed. The venue cannot change (seats already exist)."""
 
-    starts_at: datetime | None = None
-    sales_open_at: datetime | None = None
-    sales_close_at: datetime | None = None
+    starts_at: AwareDatetime | None = None
+    sales_open_at: AwareDatetime | None = None
+    sales_close_at: AwareDatetime | None = None
+    # When tickets can be scanned; null = the default window around starts_at.
+    check_in_opens_at: AwareDatetime | None = None
+    check_in_closes_at: AwareDatetime | None = None
 
 
 class PricesIn(BaseModel):
@@ -232,6 +235,10 @@ class AdminShowDetail(BaseModel):
     starts_at: datetime
     sales_open_at: datetime | None
     sales_close_at: datetime | None
+    # the times that apply now, and whether the admin set them (else: the default)
+    check_in_opens_at: datetime
+    check_in_closes_at: datetime
+    check_in_custom: bool
     status: str
     order_count: int
     prices: list[ClassPrice]

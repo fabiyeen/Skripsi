@@ -186,6 +186,10 @@ class Show(Base):
     starts_at: Mapped[datetime] = mapped_column(TS)
     sales_open_at: Mapped[datetime | None] = mapped_column(TS)
     sales_close_at: Mapped[datetime | None] = mapped_column(TS)
+    # When tickets can be scanned at the door, if the admin set it for this show. Empty =
+    # the default around starts_at (CHECK_IN_* settings, see tickets.check_in_window).
+    check_in_opens_at: Mapped[datetime | None] = mapped_column(TS)
+    check_in_closes_at: Mapped[datetime | None] = mapped_column(TS)
     status: Mapped[str] = mapped_column(String(10), default=ShowStatus.DRAFT)
     event: Mapped[Event] = relationship(back_populates="shows")
     venue: Mapped[Venue] = relationship()
